@@ -101,10 +101,14 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Per-run data key
-        run: echo "DATA_KEYS=ci:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+        run: |
+          echo "DATA_KEYS=ci:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "DATA_KEY_ID=ci" >> "$GITHUB_ENV"
+          echo "SESSION_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:deploy
       - run: pnpm db:seed
+      - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test tests/e2e/smart-sandbox.spec.ts --workers=1
 

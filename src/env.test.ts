@@ -14,9 +14,19 @@ describe("parseEnv", () => {
   });
 
   it("refuses a production start that is missing keys, and skips the check during build", () => {
+    const key = Buffer.alloc(32).toString("base64");
     expect(() => assertRuntimeEnv({ NODE_ENV: "production", DATABASE_URL: "postgresql://u:p@localhost:5432/db" })).toThrow(
       /DATA_KEYS/,
     );
+    expect(() =>
+      assertRuntimeEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+        DATA_KEYS: `k1:${key}`,
+        DATA_KEY_ID: "missing",
+        SESSION_SECRET: key,
+      }),
+    ).toThrow(/DATA_KEY_ID/);
     expect(() =>
       assertRuntimeEnv({
         NODE_ENV: "production",

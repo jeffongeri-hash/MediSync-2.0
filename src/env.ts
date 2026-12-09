@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dataKeys } from "@/security/crypt";
 
 const optional = z
   .string()
@@ -34,7 +35,13 @@ export function assertRuntimeEnv(env: Record<string, string | undefined> = proce
   const missing: string[] = [];
   if (!env.DATABASE_URL?.trim()) missing.push("DATABASE_URL");
   if (!env.DATA_KEYS?.trim()) missing.push("DATA_KEYS");
-  if (!env.DATA_KEY_ID?.trim()) missing.push("DATA_KEY_ID");
+  else {
+    try {
+      dataKeys(env);
+    } catch (err) {
+      missing.push(err instanceof Error && err.message.includes("DATA_KEY_ID") ? "DATA_KEY_ID" : "DATA_KEYS");
+    }
+  }
   const secret = Buffer.from(env.SESSION_SECRET?.trim() ?? "", "base64");
   if (secret.length < 32) missing.push("SESSION_SECRET (32+ bytes, base64)");
   if (missing.length) throw new Error(`Refusing to start: set ${missing.join(", ")}`);
