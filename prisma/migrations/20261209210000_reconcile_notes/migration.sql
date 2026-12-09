@@ -1,0 +1,4 @@
+ALTER TYPE "ReconcileCategory" ADD VALUE IF NOT EXISTS 'IMMUNIZATION';
+ALTER TYPE "ReconcileCategory" ADD VALUE IF NOT EXISTS 'NOTE';
+
+ALTER TABLE "smart_sessions" ADD COLUMN IF NOT EXISTS "write_token_enc" TEXT;

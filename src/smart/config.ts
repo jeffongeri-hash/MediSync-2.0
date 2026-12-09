@@ -9,6 +9,8 @@ export const READ_TYPES = [
   "MedicationRequest",
   "Medication",
   "AllergyIntolerance",
+  "Immunization",
+  "DocumentReference",
   "Encounter",
 ] as const;
 export type ReadType = (typeof READ_TYPES)[number];

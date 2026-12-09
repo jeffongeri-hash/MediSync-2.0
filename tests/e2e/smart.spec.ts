@@ -52,7 +52,7 @@ test.describe.serial("SMART launch (mock server)", () => {
     );
 
     const writeBack = page.locator("section", {
-      has: page.getByRole("heading", { name: /^Write-back \(dry run/ }),
+      has: page.getByRole("heading", { name: /^Write-back/ }),
     });
     await expect(writeBack).toBeVisible();
     const href = await writeBack

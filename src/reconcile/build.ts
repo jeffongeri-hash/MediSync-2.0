@@ -7,15 +7,16 @@ import {
   currentAsOf,
   day,
   isActive,
+  isDiscontinued,
   toReconRow,
   ts,
   type ReconRow,
   type SourceRow,
 } from "@/reconcile/rows";
 
-export const RULES_VERSION = "reconcile-rules@1";
+export const RULES_VERSION = "reconcile-rules@2";
 
-export type Category = "PROBLEM" | "MEDICATION" | "ALLERGY" | "PMH";
+export type Category = "PROBLEM" | "MEDICATION" | "ALLERGY" | "PMH" | "IMMUNIZATION" | "NOTE";
 export type MatchKind = "SAME" | "CHANGED" | "NEW" | "CURRENT_ONLY";
 export type FlagCode =
   | "allergy_med_conflict"
@@ -48,13 +49,31 @@ export interface Reconciliation {
   items: ReconItem[];
 }
 
-export const CATEGORIES: Category[] = ["PROBLEM", "MEDICATION", "ALLERGY", "PMH"];
+export const CATEGORIES: Category[] = ["PROBLEM", "MEDICATION", "ALLERGY", "IMMUNIZATION", "NOTE", "PMH"];
 const SEVERITY_RANK: Record<FlagSeverity, number> = { high: 0, warning: 1, info: 2 };
 const MATCH_RANK: Record<MatchKind, number> = { CHANGED: 0, NEW: 1, CURRENT_ONLY: 2, SAME: 3 };
 
 type Pair = { current: ReconRow | null; incoming: ReconRow | null };
 
-/** Pair incoming rows with current ones: dedupe link first, then same family + code + clinical day. */
+const MATCH_SYSTEMS = new Set<string>([SYSTEM.RXNORM, SYSTEM.SNOMED, SYSTEM.ICD10CM, SYSTEM.CVX, SYSTEM.LOINC]);
+
+const normText = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function codeHit(a: ReconRow, b: ReconRow): boolean {
+  if (a.code && a.code === b.code && a.codeSystem && a.codeSystem === b.codeSystem) return true;
+  const keys = (r: ReconRow) =>
+    r.codings.filter((c) => MATCH_SYSTEMS.has(c.system)).map((c) => `${c.system}|${c.code}`);
+  const have = new Set(keys(a));
+  return keys(b).some((k) => have.has(k));
+}
+
+function textHit(a: ReconRow, b: ReconRow): boolean {
+  const x = normText(a.display);
+  const y = normText(b.display);
+  return x.length > 3 && x === y && !x.startsWith("code ");
+}
+
+/** Pair incoming rows with current ones: dedupe link, then code (RxNorm, SNOMED, ICD-10, CVX, LOINC), then normalized text. */
 export function pairRows(current: ReconRow[], incoming: ReconRow[]): Pair[] {
   const byId = new Map(current.map((r) => [r.id, r]));
   const used = new Set<string>();
@@ -68,15 +87,14 @@ export function pairRows(current: ReconRow[], incoming: ReconRow[]): Pair[] {
     } else unlinked.push(inc);
   }
   for (const inc of unlinked) {
-    const cur = current.find(
-      (c) =>
-        !used.has(c.id) &&
-        c.family === inc.family &&
-        c.code !== null &&
-        c.code === inc.code &&
-        c.codeSystem === inc.codeSystem &&
-        day(c.start ?? c.recorded) === day(inc.start ?? inc.recorded),
+    const candidates = current.filter(
+      (c) => !used.has(c.id) && c.family === inc.family && (codeHit(c, inc) || textHit(c, inc)),
     );
+    const sameDay = (c: ReconRow) => day(c.start ?? c.recorded) === day(inc.start ?? inc.recorded);
+    const cur =
+      candidates.find((c) => codeHit(c, inc) && sameDay(c)) ??
+      candidates.find((c) => codeHit(c, inc)) ??
+      candidates[0];
     if (cur) used.add(cur.id);
     pairs.push({ current: cur ?? null, incoming: inc });
   }
@@ -88,7 +106,24 @@ function categoryOf({ current, incoming }: Pair): Category {
   const any = (incoming ?? current)!;
   if (any.family === "medication") return "MEDICATION";
   if (any.family === "allergy") return "ALLERGY";
+  if (any.family === "immunization") return "IMMUNIZATION";
+  if (any.family === "note") return "NOTE";
   return [current, incoming].some((r) => r && isActive(r)) ? "PROBLEM" : "PMH";
+}
+
+const CLINICIAN: Record<MatchKind, string> = {
+  SAME: "Duplicate",
+  CHANGED: "Conflicting",
+  NEW: "New",
+  CURRENT_ONLY: "Only in current chart",
+};
+
+/** The label a clinician sees: new, duplicate, conflicting, or discontinued. */
+export function clinicianLabel(it: { match: MatchKind; current: ReconRow | null; incoming: ReconRow | null }): string {
+  const row = it.incoming ?? it.current;
+  if (row && isDiscontinued(row) && (it.match === "NEW" || it.match === "CURRENT_ONLY" || it.match === "CHANGED"))
+    return "Discontinued";
+  return CLINICIAN[it.match];
 }
 
 const label = (iso: string | null) => day(iso) ?? "none";

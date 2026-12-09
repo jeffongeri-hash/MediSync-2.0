@@ -8,15 +8,19 @@ export const RECONCILE_TYPES = [
   "MedicationRequest",
   "MedicationStatement",
   "AllergyIntolerance",
+  "Immunization",
+  "DocumentReference",
 ] as const;
 export type ReconcileType = (typeof RECONCILE_TYPES)[number];
 export type Side = "current" | "incoming";
-export type Family = "condition" | "medication" | "allergy";
+export type Family = "condition" | "medication" | "allergy" | "immunization" | "note";
 export const FAMILY: Record<ReconcileType, Family> = {
   Condition: "condition",
   MedicationRequest: "medication",
   MedicationStatement: "medication",
   AllergyIntolerance: "allergy",
+  Immunization: "immunization",
+  DocumentReference: "note",
 };
 
 /** A canonical row as loaded for reconcile, from the database or an eval case. */
@@ -149,6 +153,24 @@ export function toReconRow(row: SourceRow, side: Side): ReconRow {
         recorded: isRequest ? str(r.authoredOn) : str(r.dateAsserted),
       };
     }
+    case "Immunization":
+      return {
+        ...base,
+        codings: codingsOf(r.vaccineCode).map(({ system, code }) => ({ system, code })),
+        display: displayOf(r.vaccineCode, row.codeSystem, row.code),
+        status: str(r.status),
+        start: str(r.occurrenceDateTime) ?? str(r.occurrenceString),
+        recorded: str(r.recorded),
+      };
+    case "DocumentReference":
+      return {
+        ...base,
+        codings: codingsOf(r.type).map(({ system, code }) => ({ system, code })),
+        display: displayOf(r.type, row.codeSystem, row.code) || str(r.description) || "Clinical note",
+        status: str(r.status),
+        start: str(r.date),
+        recorded: str(r.date),
+      };
     case "AllergyIntolerance":
       return {
         ...base,
@@ -187,10 +209,22 @@ export function defaultCutoff(lastEncounter: Date): Date {
 }
 
 const CONDITION_ACTIVE = new Set(["active", "recurrence", "relapse"]);
-export const isActive = (row: ReconRow): boolean =>
-  row.family === "condition" || row.family === "allergy"
-    ? CONDITION_ACTIVE.has(row.status ?? "")
-    : row.status === "active" || row.status === "on-hold" || row.status === "intended";
+export const isActive = (row: ReconRow): boolean => {
+  if (row.family === "condition" || row.family === "allergy") return CONDITION_ACTIVE.has(row.status ?? "");
+  if (row.family === "immunization") return row.status === "completed";
+  if (row.family === "note") return row.status === "current" || row.status === null;
+  return row.status === "active" || row.status === "on-hold" || row.status === "intended";
+};
+
+const STOPPED = new Set(["stopped", "completed", "inactive", "resolved", "cancelled", "entered-in-error", "not-done", "superseded"]);
+
+/** A chart fact that is no longer in force: a stopped med, a resolved problem, a refused immunization, a superseded note. */
+export function isDiscontinued(row: ReconRow): boolean {
+  if (!row.status || isActive(row)) return false;
+  if (row.family === "immunization") return row.status === "not-done" || row.status === "entered-in-error";
+  if (row.family === "note") return row.status === "superseded" || row.status === "entered-in-error";
+  return STOPPED.has(row.status);
+}
 
 /**
  * The current chart as it stood at the cutoff: rows asserted after it are left out (they arrive as incoming), and a

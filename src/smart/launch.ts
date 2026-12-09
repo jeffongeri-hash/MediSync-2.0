@@ -6,6 +6,7 @@ import { recordAudit, type AuditEntry } from "@/audit";
 import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
 import { authorizeUrl, completeAuthorization } from "@/smart/adapter";
+import { seal } from "@/smart/crypto";
 import { summarizeCapability, type CapabilitySummary } from "@/smart/capability";
 import { fetchJson, verifyIdToken, type FetchJson } from "@/smart/idtoken";
 import {
@@ -223,11 +224,14 @@ export async function completeLaunch(
   const patient = read.patient;
   if (!patient || patient.sourcePatientId !== fhirPatientId) throw new LaunchError("read_failed");
 
-  // The token was needed only for this read: drop it (and the PKCE state) instead of keeping a credential around.
+  // Drop the PKCE state. Keep only the access token, sealed, so a provider can commit accepted lines this session.
+  const accessToken = state.tokenResponse.access_token;
+  const writeTokenEnc = typeof accessToken === "string" ? seal(accessToken, cfg.sessionKey, session.id) : null;
   const done = await db.smartSession.update({
     where: { id: session.id },
     data: {
       stateEnc: null,
+      writeTokenEnc,
       authorizedAt: new Date(),
       scope: grantedScope,
       fhirUser,

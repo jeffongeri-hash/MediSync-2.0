@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { CATEGORIES, type Category, type MatchKind, type RuleFlag } from "@/reconcile/build";
+import { CATEGORIES, clinicianLabel, type Category, type RuleFlag } from "@/reconcile/build";
 import { day, type ReconRow } from "@/reconcile/rows";
 import { loadRunView, type RunView } from "@/reconcile/run";
 import { allows, Role } from "@/security/roles";
 import { patientAccess } from "@/smart/next";
 import { LaunchBanner } from "../../smart/banner";
 import { WriteBack } from "./write-back";
-import { decide, startRun } from "../actions";
+import { decide, decideBulk, startRun } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "MediSync Reconcile" };
@@ -19,13 +19,9 @@ const CATEGORY_LABEL: Record<Category, string> = {
   PROBLEM: "Problems",
   MEDICATION: "Medications",
   ALLERGY: "Allergies",
+  IMMUNIZATION: "Immunizations",
+  NOTE: "Notes and documents",
   PMH: "Past medical history",
-};
-const MATCH_LABEL: Record<MatchKind, string> = {
-  CHANGED: "Differs",
-  NEW: "New from outside record",
-  CURRENT_ONLY: "Only in current chart",
-  SAME: "Same in both",
 };
 const TOPIC_LABEL: Record<string, string> = {
   active_problem: "Active problems",
@@ -212,17 +208,29 @@ function CategoryTable({
     ? "Current chart (EHR, at launch)"
     : "Current chart (as of cutoff)";
   const counts = Object.entries(
-    items.reduce<Record<string, number>>(
-      (m, it) => ((m[it.match] = (m[it.match] ?? 0) + 1), m),
-      {},
-    ),
+    items.reduce<Record<string, number>>((m, it) => {
+      const label = clinicianLabel(it);
+      m[label] = (m[label] ?? 0) + 1;
+      return m;
+    }, {}),
   )
-    .map(([m, n]) => `${n} ${MATCH_LABEL[m as MatchKind].toLowerCase()}`)
+    .map(([m, n]) => `${n} ${m.toLowerCase()}`)
     .join(" · ");
   return (
     <section aria-labelledby={`cat-${category}`}>
       <h2 id={`cat-${category}`}>{CATEGORY_LABEL[category]}</h2>
       <p className="section-lede">{counts}</p>
+      {canDecide && items.some((it) => it.match === "NEW") ? (
+        <form action={decideBulk} className="decide">
+          <Hidden values={{ patientId, runId: run.id, category }} />
+          <button name="action" value="ACCEPT">
+            Accept all new
+          </button>
+          <button name="action" value="REJECT">
+            Reject all new
+          </button>
+        </form>
+      ) : null}
       <div className="table-scroll">
         <table className="ledger recon">
           <thead>
@@ -239,7 +247,7 @@ function CategoryTable({
                 <RowCell row={it.current} />
                 <RowCell row={it.incoming} />
                 <td>
-                  <span className="decision">{MATCH_LABEL[it.match]}</span>
+                  <span className="decision">{clinicianLabel(it)}</span>
                   <Flags flags={it.flags} />
                 </td>
                 <td>
@@ -319,9 +327,9 @@ export default async function ReconcilePage({
           {session
             ? "The current chart is what the EHR returned at launch. Incoming is the synthetic outside C-CDA picked on the launch page."
             : "The current chart is this patient\u2019s FHIR bundle as it stood on the cutoff date. Incoming is the C-CDA from the outside organization."}{" "}
-          Accept takes the incoming version (or confirms the current one when there is no incoming
-          row), reject keeps the chart as it is, and edit saves a provider-authored copy. Decisions
-          are recorded and audited; nothing is written to the chart in this phase.
+          Accept takes the incoming version, reject keeps the chart, and edit saves a provider-authored
+          copy. Commit sends accepted lines to the EHR when this launch can write them. Otherwise they
+          stay in the export package. Decisions are recorded and audited.
         </p>
         {run ? (
           <p className="fine">
@@ -356,7 +364,7 @@ export default async function ReconcilePage({
               canDecide={canDecide}
             />
           ))}
-          {session && canDecide ? <WriteBack session={session} runId={run.id} /> : null}
+          {session && canDecide ? <WriteBack session={session} runId={run.id} patientId={patientId} /> : null}
         </>
       ) : (
         <p>No reconciliation has been run for this patient yet.</p>
