@@ -40,19 +40,38 @@ describe("transfer targets", () => {
         TRANSFER_EHR_C_URL: "http://localhost:4030/fhir",
       }),
     ).toEqual([
-      { name: "ehrb", label: "EHR B (mock)", url: "http://127.0.0.1:4020/fhir", profile: "us-core" },
-      { name: "ehr-c", label: "ehr-c", url: "http://localhost:4030/fhir", profile: "us-core" },
+      { name: "ehrb", label: "EHR B (mock)", url: "http://127.0.0.1:4020/fhir", profile: "us-core", remote: false, auth: null },
+      { name: "ehr-c", label: "ehr-c", url: "http://localhost:4030/fhir", profile: "us-core", remote: false, auth: null },
     ]);
     expect(transferTargets({})).toEqual([]);
   });
 
-  it("refuses a remote target, so nothing is ever sent to a real EHR", () => {
+  it("refuses a remote target until that target opts in, and then only over HTTPS", () => {
+    const url = "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4";
+    expect(() => transferTargets({ TRANSFER_TARGETS: "epic", TRANSFER_EPIC_URL: url })).toThrow(
+      /not a loopback test server/,
+    );
     expect(() =>
-      transferTargets({
-        TRANSFER_TARGETS: "epic",
-        TRANSFER_EPIC_URL: "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4",
-      }),
-    ).toThrow(/not a loopback test server/);
+      transferTargets({ TRANSFER_TARGETS: "epic", TRANSFER_EPIC_URL: "http://fhir.epic.com/api", TRANSFER_EPIC_REMOTE: "1" }),
+    ).toThrow(/https/);
+    expect(() =>
+      transferTargets({ TRANSFER_TARGETS: "epic", TRANSFER_EPIC_URL: "https://10.0.0.8/api", TRANSFER_EPIC_REMOTE: "1" }),
+    ).toThrow(/blocked/);
+    const [epic] = transferTargets({
+      TRANSFER_TARGETS: "epic",
+      TRANSFER_EPIC_URL: url,
+      TRANSFER_EPIC_REMOTE: "1",
+      TRANSFER_EPIC_PROFILE: "epic",
+      TRANSFER_EPIC_TOKEN_URL: "https://fhir.epic.com/oauth2/token",
+      TRANSFER_EPIC_CLIENT_ID: "medisync",
+      TRANSFER_EPIC_CLIENT_SECRET: "secret",
+    });
+    expect(epic).toMatchObject({
+      name: "epic",
+      remote: true,
+      profile: "epic",
+      auth: { clientId: "medisync", tokenUrl: "https://fhir.epic.com/oauth2/token" },
+    });
   });
 
   it("names the missing variable, never a value", () => {

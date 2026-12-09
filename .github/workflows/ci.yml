@@ -7,7 +7,7 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -47,6 +47,24 @@ jobs:
         run: |
           pnpm -s transfer c4a5ef89-933c-c428-8fa7-4a26d9f621a9 --dry-run --at 2026-10-11T00:00:00Z --out exports
           cat exports/c4a5ef89-933c-c428-8fa7-4a26d9f621a9.fidelity.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            tools/validator_cli.jar
+            ~/.fhir
+          key: hl7-validator-6.6.2-us-core-6.1.0
+      - name: HL7 FHIR validator on US Core, Epic, and Oracle bundles
+        run: |
+          mkdir -p tools
+          if [ ! -f tools/validator_cli.jar ]; then
+            curl -fsSL -o tools/validator_cli.jar \
+              https://github.com/hapifhir/org.hl7.fhir.core/releases/download/6.6.2/validator_cli.jar
+          fi
+          sh scripts/validate-profiles.sh
       - name: Reconciliation eval, key-free gate (rule-built summary; fails the build on any failing case)
         run: pnpm -s eval --template --strict >> "$GITHUB_STEP_SUMMARY"
       - name: Reconciliation eval, Claude (recorded responses; report only, unrecorded cases are not evaluated)

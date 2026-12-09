@@ -1,12 +1,12 @@
-// FHIR Bulk Data Access $export: kick off, poll, download NDJSON. The base URL has to be a loopback test
-// server. A remote host is refused here; an allowlisted remote pull is not built yet (docs/NOTES.md).
+// FHIR Bulk Data Access $export: kick off, poll, download NDJSON. Loopback is always allowed. A remote host
+// is allowed only when it is one of the TRANSFER_* targets with REMOTE=1, and then only through safeFetch.
 import { sha256 } from "@/ingest/source-summary";
 import type { Db } from "@/db";
 import { recordAudit } from "@/audit";
+import { remoteAllowHosts } from "@/export/deliver";
 import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
-
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
+import { checkUrl, NetError, safeFetch, type ResolveFn } from "@/security/net";
 const DEFAULT_TYPES = [
   "Patient",
   "Condition",
@@ -22,21 +22,23 @@ const DEFAULT_TYPES = [
 
 export class BulkExportError extends Error {}
 
-export function assertLoopbackBase(raw: string): URL {
-  let url: URL;
+/** Loopback, or an allowlisted remote HTTPS host. Private addresses are refused even when listed. */
+export function assertExportBase(raw: string, allowHosts: readonly string[] = []): URL {
   try {
-    url = new URL(raw);
-  } catch {
-    throw new BulkExportError("Bulk export URL is not a URL.");
+    return checkUrl(raw, allowHosts).url;
+  } catch (err) {
+    const msg = err instanceof NetError ? err.message : "not a URL";
+    if (msg === "not a URL") throw new BulkExportError("Bulk export URL is not a URL.");
+    if (msg === "URL must not include credentials")
+      throw new BulkExportError("Bulk export URL must not include credentials.");
+    if (msg === "URL must be http or https") throw new BulkExportError("Bulk export URL must be http or https.");
+    if (msg === "blocked address") throw new BulkExportError("Bulk export URL must be a loopback test server.");
+    throw new BulkExportError("Bulk export URL must be a loopback test server or an allowlisted remote host.");
   }
-  if (url.username || url.password) throw new BulkExportError("Bulk export URL must not include credentials.");
-  if (url.protocol !== "http:" && url.protocol !== "https:")
-    throw new BulkExportError("Bulk export URL must be http or https.");
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!LOOPBACK.has(host))
-    throw new BulkExportError("Bulk export URL must be a loopback test server.");
-  return url;
 }
+
+/** @deprecated name kept for callers and tests. Empty allowlist means loopback only. */
+export const assertLoopbackBase = (raw: string) => assertExportBase(raw, []);
 
 type Manifest = {
   output?: { type?: string; url?: string }[];
@@ -49,39 +51,50 @@ export type BulkFile = { type: string; body: string };
  * Patient/$export against a loopback FHIR base. `fetchFn` is injectable so tests do not need a socket.
  * Polls the Content-Location until the manifest is ready, then downloads each NDJSON file.
  */
+async function getChecked(
+  url: string,
+  headers: Record<string, string>,
+  opts: { fetchFn?: typeof fetch; resolve?: ResolveFn; allowHosts: readonly string[] },
+): Promise<Response> {
+  try {
+    return await safeFetch(url, { headers, allowHosts: opts.allowHosts, fetchFn: opts.fetchFn, resolve: opts.resolve });
+  } catch (err) {
+    throw new BulkExportError(
+      err instanceof NetError ? `Bulk export ${err.message}.` : "Bulk export request failed.",
+    );
+  }
+}
+
 export async function fetchBulkExport(
   baseUrl: string,
   opts: {
     fetchFn?: typeof fetch;
+    resolve?: ResolveFn;
+    allowHosts?: readonly string[];
     types?: string[];
     maxPolls?: number;
     pause?: () => Promise<void>;
   } = {},
 ): Promise<BulkFile[]> {
-  const base = assertLoopbackBase(baseUrl);
-  const fetchFn = opts.fetchFn ?? fetch;
+  const allowHosts = opts.allowHosts ?? [];
+  const base = assertExportBase(baseUrl, allowHosts);
   const types = opts.types ?? DEFAULT_TYPES;
   const root = base.href.replace(/\/+$/, "");
   const kick = new URL(`${root}/Patient/$export`);
   kick.searchParams.set("_type", types.join(","));
-  const started = await fetchFn(kick, {
-    headers: { accept: "application/fhir+json", prefer: "respond-async" },
-    redirect: "error",
-  });
+  const net = { fetchFn: opts.fetchFn, resolve: opts.resolve, allowHosts };
+  const started = await getChecked(kick.href, { accept: "application/fhir+json", prefer: "respond-async" }, net);
   if (started.status !== 202)
     throw new BulkExportError(`Bulk export kickoff returned HTTP ${started.status}.`);
   const location = started.headers.get("content-location");
   if (!location) throw new BulkExportError("Bulk export kickoff did not return Content-Location.");
   const statusUrl = new URL(location, kick);
-  assertLoopbackBase(statusUrl.href);
+  assertExportBase(statusUrl.href, allowHosts);
   const maxPolls = opts.maxPolls ?? 10;
   let manifest: Manifest | null = null;
   for (let i = 0; i < maxPolls; i++) {
     if (i > 0 && opts.pause) await opts.pause();
-    const poll = await fetchFn(statusUrl, {
-      headers: { accept: "application/json" },
-      redirect: "error",
-    });
+    const poll = await getChecked(statusUrl.href, { accept: "application/json" }, net);
     if (poll.status === 202) continue;
     if (poll.status !== 200)
       throw new BulkExportError(`Bulk export status returned HTTP ${poll.status}.`);
@@ -93,12 +106,10 @@ export async function fetchBulkExport(
   for (const item of manifest.output ?? []) {
     if (!item.url || !item.type) continue;
     const fileUrl = new URL(item.url, statusUrl);
-    assertLoopbackBase(fileUrl.href);
-    const res = await fetchFn(fileUrl, { redirect: "error" });
+    assertExportBase(fileUrl.href, allowHosts);
+    const res = await getChecked(fileUrl.href, { accept: "application/fhir+ndjson" }, net);
     if (!res.ok) throw new BulkExportError(`Bulk export file returned HTTP ${res.status}.`);
     const body = await res.text();
-    if (Buffer.byteLength(body) > 8 * 1024 * 1024)
-      throw new BulkExportError("Bulk export file is larger than 8 MB.");
     files.push({ type: item.type, body });
   }
   if (!files.length) {
@@ -115,8 +126,9 @@ export async function importBulkExport(
   db: Db,
   input: { baseUrl: string; actor: string; fetchFn?: typeof fetch },
 ): Promise<{ files: number; patientsCreated: number }> {
-  const files = await fetchBulkExport(input.baseUrl, { fetchFn: input.fetchFn });
-  const host = assertLoopbackBase(input.baseUrl).hostname;
+  const allowHosts = remoteAllowHosts();
+  const files = await fetchBulkExport(input.baseUrl, { fetchFn: input.fetchFn, allowHosts });
+  const host = assertExportBase(input.baseUrl, allowHosts).hostname;
   const sourceSystem = `bulk-${sha256(input.baseUrl).slice(0, 8)}`;
   const ordered = [...files].sort((a, b) => (a.type === "Patient" ? -1 : b.type === "Patient" ? 1 : 0));
   let patientsCreated = 0;

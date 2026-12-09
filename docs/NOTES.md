@@ -149,17 +149,15 @@ build container's network policy. Re-check when those hosts are reachable, and n
   examples use a Binary the DocumentReference points at. Oracle Health's examples keep the bytes inline. Both are
   from memory of public docs; the Epic and Oracle sandboxes were not re-checked. US Core stays the baseline.
 - C-CDA: the six US Core clinical-note LOINC sections become DocumentReferences, and the whole document is stored as
-  an `application/xml` attachment (LOINC 34133-9). Other real-world entry templates beyond the existing Synthea set
-  are still `unmapped_section`.
-- Bulk Data Patient/$export is loopback-only (`/intake`). A remote pull is refused.
-- Official HL7 validator: this environment has Java 21 and `https://hl7.org/fhir/R4/` answers, but
-  `https://packages.fhir.org/hl7.fhir.r4.core/4.0.1` returned an HTTP error, and the validator CLI downloads its
-  core package and US Core from that host on first run. A CI job would be `actions/setup-java` (21), download
-  `validator_cli.jar` from the hapifhir GitHub release, then
-  `java -jar validator_cli.jar bundle.json -version 4.0.1 -ig hl7.fhir.us.core#6.1.0`. It is not wired until
-  packages.fhir.org is reachable from GitHub Actions without a pre-seeded cache.
-- Still deferred: an allowlisted HTTPS path for a remote receiving EHR (private IPs and plain HTTP would stay
-  refused), and the UMLS-licensed SNOMED to ICD-10-CM map.
+  an `application/xml` attachment (LOINC 34133-9). Note Activity (4.202), Health Concern Act (4.132), Procedure
+  Activity Act (4.13) and Observation (4.12), and social history (4.38, 4.78) are mapped. Fixture:
+  `fixtures/ingest/ccda-wider.xml`. Unknown templates stay `unmapped_section`.
+- Bulk Data Patient/$export accepts loopback, or a host of a `TRANSFER_*` target with `REMOTE=1`, through the same
+  SSRF checks as send.
+- Official HL7 validator: CI downloads `validator_cli.jar` 6.6.2 (cached with `~/.fhir`) and runs
+  `scripts/validate-profiles.sh` on three small exported bundles with `-ig hl7.fhir.us.core#6.1.0 -tx n/a`.
+  tx.fhir.org rejects this jar's `cache-id` parameter, so a missing BCP-13 mime check is not a failure.
+  Any other error is. The UMLS-licensed SNOMED to ICD-10-CM map is still not vendored.
 
 ## Transfer usability, first slice (2026-12-09)
 - Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
