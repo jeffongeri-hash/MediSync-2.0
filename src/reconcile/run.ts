@@ -3,11 +3,17 @@
 import type { Db } from "@/db";
 import { recordAudit, type AuditEntry } from "@/audit";
 import { anthropicResponder, templateResponder, type Responder } from "@/ai/responders";
-import { summarize } from "@/ai/summarize";
+import { summarize, type SummaryResult } from "@/ai/summarize";
 import { toCanonical } from "@/canonical";
 import type { Prisma } from "@/generated/prisma/client";
-import { buildReconciliation, distinctFlags, type ReconItem } from "@/reconcile/build";
-import { lastEncounter, loadSourceRows } from "@/reconcile/load";
+import { log } from "@/log";
+import {
+  buildReconciliation,
+  distinctFlags,
+  type Reconciliation,
+  type ReconItem,
+} from "@/reconcile/build";
+import { lastEncounter, loadSourceRows, type RowScope } from "@/reconcile/load";
 import { defaultCutoff, type ReconRow } from "@/reconcile/rows";
 
 export const RECONCILE_SOURCE = "reconcile";
@@ -19,20 +25,98 @@ export function defaultResponder(env: Record<string, string | undefined> = proce
     : templateResponder();
 }
 
+const CLAUDE_FAILURE_CODES = new Set([
+  "authentication",
+  "permission_denied",
+  "rate_limited",
+  "connection",
+  "client_error",
+  "unexpected",
+  "empty_output",
+  "max_tokens",
+  "no_output",
+  "unparseable_json",
+  "schema_mismatch",
+]);
+
+/** Log and UI code for a Claude failure. Free text, which can carry record content, becomes "unexpected". */
+function claudeFailureCode(error: string): string {
+  if (error.startsWith("refusal:")) return "refusal";
+  if (error.startsWith("api_error:")) return "api_error";
+  if (error.startsWith("bad_request:")) return "bad_request";
+  return CLAUDE_FAILURE_CODES.has(error) ? error : "unexpected";
+}
+
+export interface SummaryChoice {
+  result: SummaryResult;
+  responder: Responder;
+  /** Set when the live call was attempted, including when it failed and the template was stored instead. */
+  disclosure: {
+    model: string | null;
+    promptVersion: string;
+    inputSha256: string;
+    rowsSent: number;
+  } | null;
+  /** Classified Claude failure when the stored summary is the rule-built fallback. */
+  fallbackError: string | null;
+}
+
+/**
+ * Asks the responder, and when Claude returns no valid claim uses the rule-built template instead.
+ * The failure is logged as a classified code. Eval replay stays on its own responder and is not replaced.
+ */
+export async function summarizeReconciliation(
+  recon: Reconciliation,
+  responder: Responder,
+): Promise<SummaryChoice> {
+  const sentToModel = responder.name === "anthropic";
+  const first = await summarize(recon, responder);
+  const unusable = !first.checked.claims.some((c) => c.valid);
+  const failed =
+    sentToModel && unusable && (first.response.error !== null || first.checked.error !== null);
+  const disclosure = sentToModel
+    ? {
+        model: first.response.model ?? responder.model,
+        promptVersion: first.request.promptVersion,
+        inputSha256: first.request.inputSha256,
+        rowsSent: first.prepared.input.rows.length,
+      }
+    : null;
+  if (!failed) return { result: first, responder, disclosure, fallbackError: null };
+  const fallbackError = claudeFailureCode(
+    first.response.error ?? first.checked.error ?? "unexpected",
+  );
+  log("warn", "reconcile.claude_fallback", { code: fallbackError });
+  const fallback = templateResponder();
+  return {
+    result: await summarize(recon, fallback),
+    responder: fallback,
+    disclosure,
+    fallbackError,
+  };
+}
+
 const count = <T>(xs: T[], key: (x: T) => string) =>
   xs.reduce<Record<string, number>>((m, x) => ((m[key(x)] = (m[key(x)] ?? 0) + 1), m), {});
 
 export async function runReconciliation(
   db: Db,
-  opts: { patientId: string; actor: string; cutoff?: Date; responder?: Responder },
+  opts: {
+    patientId: string;
+    actor: string;
+    cutoff?: Date;
+    responder?: Responder;
+    scope?: RowScope;
+  },
 ): Promise<{ runId: string }> {
-  const { patientId, actor } = opts;
-  const rows = await loadSourceRows(db, patientId);
-  const last = await lastEncounter(db, patientId);
+  const { patientId, actor, scope } = opts;
+  const rows = await loadSourceRows(db, patientId, scope);
+  // A scoped (SMART) run compares against the live chart as read, so its cutoff is the run time.
+  const last = scope ? null : await lastEncounter(db, patientId);
   const cutoff = opts.cutoff ?? (last ? defaultCutoff(last) : new Date());
   const recon = buildReconciliation(rows, cutoff);
-  const responder = opts.responder ?? defaultResponder();
-  const s = await summarize(recon, responder);
+  const chosen = await summarizeReconciliation(recon, opts.responder ?? defaultResponder());
+  const { result: s, responder } = chosen;
   const valid = s.checked.claims.filter((c) => c.valid).length;
   const summary = {
     rowsCurrent: recon.current.length,
@@ -57,8 +141,10 @@ export async function runReconciliation(
         promptVersion: s.request.promptVersion,
         inputSha256: s.request.inputSha256,
         aiRaw: s.response.raw,
-        aiError: s.checked.error,
+        aiError: s.checked.error ?? chosen.fallbackError,
         summary,
+        incomingPatientId: scope?.incomingPatientId ?? null,
+        currentSourceRecordId: scope?.currentSourceRecordId ?? null,
       },
     });
     await tx.reconciliationItem.createMany({
@@ -97,6 +183,19 @@ export async function runReconciliation(
         source: RECONCILE_SOURCE,
         details: { rows: rows.length, runId: created.id },
       },
+      ...(scope
+        ? [
+            {
+              actor,
+              action: "READ" as const,
+              patientId: scope.incomingPatientId,
+              entityType: "Patient",
+              entityId: scope.incomingPatientId,
+              source: RECONCILE_SOURCE,
+              details: { role: "incoming", runId: created.id },
+            },
+          ]
+        : []),
       {
         actor,
         action: "CREATE",
@@ -108,7 +207,8 @@ export async function runReconciliation(
       },
     ];
     // Records leave the system only for the live model; that disclosure is its own entry.
-    if (responder.name === "anthropic")
+    // A failed call was still sent, so the row is written even when the stored summary is the template.
+    if (chosen.disclosure)
       audit.push({
         actor,
         action: "EXPORT",
@@ -117,10 +217,10 @@ export async function runReconciliation(
         entityId: created.id,
         source: "anthropic",
         details: {
-          rowsSent: s.prepared.input.rows.length,
-          model: s.response.model ?? responder.model,
-          promptVersion: s.request.promptVersion,
-          inputSha256: s.request.inputSha256,
+          rowsSent: chosen.disclosure.rowsSent,
+          model: chosen.disclosure.model,
+          promptVersion: chosen.disclosure.promptVersion,
+          inputSha256: chosen.disclosure.inputSha256,
         },
       });
     await recordAudit(tx, audit);

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Responder } from "@/ai/responders";
 import { createDb } from "@/db";
 import { SYNTHEA_SOURCE, seedSynthea } from "@/ingest/seed";
+import { setLogSink } from "@/log";
 import { runMapping } from "@/mapping/run";
 import { DecisionError, loadRunView, recordDecision, runReconciliation } from "@/reconcile/run";
 import { templateResponder } from "@/ai/responders";
@@ -59,6 +60,52 @@ describe.skipIf(!process.env.DATABASE_URL)("reconciliation (database)", () => {
     });
     expect(audit.map((a) => a.action).sort()).toEqual(["CREATE", "READ", "READ"]);
     expect(audit.some((a) => a.action === "EXPORT")).toBe(false);
+  });
+
+  it("stores the rule-built summary when Claude rejects the key", async () => {
+    const lines: string[] = [];
+    const restore = setLogSink((line) => lines.push(line));
+    const failing: Responder = {
+      name: "anthropic",
+      model: "test-model",
+      async respond() {
+        return {
+          responder: "anthropic",
+          model: "test-model",
+          servedModel: null,
+          raw: null,
+          stopReason: null,
+          error: "authentication",
+          usage: null,
+        };
+      },
+    };
+    try {
+      const { runId } = await runReconciliation(db, { patientId, actor, responder: failing });
+      const view = (await loadRunView(db, { patientId, runId, actor }))!;
+      expect(view).toMatchObject({
+        responder: "template",
+        aiStatus: "ok",
+        aiError: "authentication",
+      });
+      expect(view.claims.length).toBeGreaterThan(0);
+      expect(view.claims.every((c) => c.valid)).toBe(true);
+      const exp = await db.auditLog.findFirstOrThrow({
+        where: { entityId: runId, action: "EXPORT" },
+      });
+      expect(exp).toMatchObject({ source: "anthropic", patientId });
+      expect(exp.details).toMatchObject({ model: "test-model" });
+      expect(lines.map((line) => JSON.parse(line))).toContainEqual(
+        expect.objectContaining({
+          event: "reconcile.claude_fallback",
+          code: "authentication",
+          level: "warn",
+        }),
+      );
+      expect(lines.join("\n")).not.toMatch(/\b[A-Z][a-z]+\d{2,3}\b/);
+    } finally {
+      restore();
+    }
   });
 
   it("logs the disclosure when records go to the live model", async () => {

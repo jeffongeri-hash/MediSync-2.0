@@ -6,12 +6,15 @@ import { getDb } from "@/db";
 import { CATEGORIES, type Category, type MatchKind, type RuleFlag } from "@/reconcile/build";
 import { day, type ReconRow } from "@/reconcile/rows";
 import { loadRunView, type RunView } from "@/reconcile/run";
+import { allows, Role } from "@/security/roles";
+import { patientAccess } from "@/smart/next";
+import { LaunchBanner } from "../../smart/banner";
+import { WriteBack } from "./write-back";
 import { decide, startRun } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "MediSync Reconcile" };
 
-const ACTOR = "demo:provider";
 const CATEGORY_LABEL: Record<Category, string> = {
   PROBLEM: "Problems",
   MEDICATION: "Medications",
@@ -89,7 +92,15 @@ function Hidden({ values }: { values: Record<string, string> }) {
   return Object.entries(values).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
 }
 
-function Summary({ run, patientId }: { run: RunView; patientId: string }) {
+function Summary({
+  run,
+  patientId,
+  canDecide,
+}: {
+  run: RunView;
+  patientId: string;
+  canDecide: boolean;
+}) {
   const itemOf = new Map(
     run.items.flatMap((it) =>
       [it.currentId, it.incomingId].flatMap((id) => (id ? [[id, it.ordinal]] : [])),
@@ -97,6 +108,10 @@ function Summary({ run, patientId }: { run: RunView; patientId: string }) {
   );
   const valid = run.claims.filter((c) => c.valid);
   const dropped = run.claims.filter((c) => !c.valid);
+  const fellBack = run.responder === "template" && run.aiError !== null && run.aiStatus === "ok";
+  const responderLabel = fellBack
+    ? "Rule-built summary (Claude was unavailable)"
+    : (RESPONDER_LABEL[run.responder] ?? run.responder);
   const groups = [
     ...Object.keys(TOPIC_LABEL).map((t) => ({
       label: TOPIC_LABEL[t]!,
@@ -111,13 +126,17 @@ function Summary({ run, patientId }: { run: RunView; patientId: string }) {
     <section aria-labelledby="summary">
       <h2 id="summary">Summary</h2>
       <p className="section-lede">
-        {RESPONDER_LABEL[run.responder] ?? run.responder}
+        {responderLabel}
         {run.servedModel ? ` · ${run.servedModel}` : run.model ? ` · ${run.model}` : ""}
         {run.promptVersion ? ` · ${run.promptVersion}` : ""}. A suggestion only: every statement
         cites the records it rests on, and statements that failed the citation or condition check
         are dropped.
       </p>
-      {run.aiError ? (
+      {fellBack ? (
+        <p className="notice">
+          Claude did not answer ({run.aiError}). The rule-built summary is shown instead.
+        </p>
+      ) : run.aiError ? (
         <p className="notice">The summary could not be produced ({run.aiError}).</p>
       ) : null}
       {groups.map((g) => (
@@ -135,22 +154,24 @@ function Summary({ run, patientId }: { run: RunView; patientId: string }) {
                   ))}
                 </p>
                 <Decision d={c.decision} />
-                <form action={decide} className="decide">
-                  <Hidden
-                    values={{
-                      patientId,
-                      runId: run.id,
-                      claimId: c.id,
-                      anchor: `claim-${c.ordinal}`,
-                    }}
-                  />
-                  <button name="action" value="ACCEPT">
-                    Accept
-                  </button>
-                  <button name="action" value="REJECT">
-                    Reject
-                  </button>
-                </form>
+                {canDecide ? (
+                  <form action={decide} className="decide">
+                    <Hidden
+                      values={{
+                        patientId,
+                        runId: run.id,
+                        claimId: c.id,
+                        anchor: `claim-${c.ordinal}`,
+                      }}
+                    />
+                    <button name="action" value="ACCEPT">
+                      Accept
+                    </button>
+                    <button name="action" value="REJECT">
+                      Reject
+                    </button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -178,13 +199,18 @@ function CategoryTable({
   run,
   category,
   patientId,
+  canDecide,
 }: {
   run: RunView;
   category: Category;
   patientId: string;
+  canDecide: boolean;
 }) {
   const items = run.items.filter((it) => it.category === category);
   if (items.length === 0) return null;
+  const current = run.currentSourceRecordId
+    ? "Current chart (EHR, at launch)"
+    : "Current chart (as of cutoff)";
   const counts = Object.entries(
     items.reduce<Record<string, number>>(
       (m, it) => ((m[it.match] = (m[it.match] ?? 0) + 1), m),
@@ -201,7 +227,7 @@ function CategoryTable({
         <table className="ledger recon">
           <thead>
             <tr>
-              <th scope="col">Current chart (as of cutoff)</th>
+              <th scope="col">{current}</th>
               <th scope="col">Incoming (outside record)</th>
               <th scope="col">Flags</th>
               <th scope="col">Decision</th>
@@ -218,25 +244,30 @@ function CategoryTable({
                 </td>
                 <td>
                   <Decision d={it.decision} />
-                  <form action={decide} className="decide">
-                    <Hidden
-                      values={{
-                        patientId,
-                        runId: run.id,
-                        itemId: it.id,
-                        anchor: `item-${it.ordinal}`,
-                      }}
-                    />
-                    <button name="action" value="ACCEPT">
-                      Accept
-                    </button>
-                    <button name="action" value="REJECT">
-                      Reject
-                    </button>
-                    <Link className="button-quiet" href={`/reconcile/${patientId}/items/${it.id}`}>
-                      Edit
-                    </Link>
-                  </form>
+                  {canDecide ? (
+                    <form action={decide} className="decide">
+                      <Hidden
+                        values={{
+                          patientId,
+                          runId: run.id,
+                          itemId: it.id,
+                          anchor: `item-${it.ordinal}`,
+                        }}
+                      />
+                      <button name="action" value="ACCEPT">
+                        Accept
+                      </button>
+                      <button name="action" value="REJECT">
+                        Reject
+                      </button>
+                      <Link
+                        className="button-quiet"
+                        href={`/reconcile/${patientId}/items/${it.id}`}
+                      >
+                        Edit
+                      </Link>
+                    </form>
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -260,24 +291,37 @@ export default async function ReconcilePage({
   const db = getDb();
   const patient = await db.patient.findUnique({ where: { id: patientId } });
   if (!patient) notFound();
-  const run = await loadRunView(db, { patientId, actor: ACTOR });
+  // A launched patient opens only inside its own launch (SMART patient context).
+  const access = await patientAccess(patient);
+  if (!access) notFound();
+  const { session } = access;
+  const canDecide = allows(access.role, Role.PROVIDER);
+  const run = await loadRunView(db, { patientId, actor: access.actor });
 
   return (
     <main className="page">
       <header className="masthead">
         <div className="masthead-row">
           <p className="eyebrow">
-            <Link href="/reconcile">MediSync · Phase 4 reconciliation</Link>
+            {session ? (
+              <Link href="/smart">MediSync · SMART launch</Link>
+            ) : (
+              <Link href="/reconcile">MediSync · Phase 4 reconciliation</Link>
+            )}
           </p>
           <span className="pill pill-synthetic">Synthetic data · Synthea</span>
         </div>
         <h1>{patient.displayName ?? "Patient"}</h1>
+        {session ? (
+          <LaunchBanner session={session} name={patient.displayName} role={access.role} />
+        ) : null}
         <p className="lede">
-          The current chart is this patient&apos;s FHIR bundle as it stood on the cutoff date.
-          Incoming is the C-CDA from the outside organization. Accept takes the incoming version (or
-          confirms the current one when there is no incoming row), reject keeps the chart as it is,
-          and edit saves a provider-authored copy. Decisions are recorded and audited; nothing is
-          written to the chart in this phase.
+          {session
+            ? "The current chart is what the EHR returned at launch. Incoming is the synthetic outside C-CDA picked on the launch page."
+            : "The current chart is this patient\u2019s FHIR bundle as it stood on the cutoff date. Incoming is the C-CDA from the outside organization."}{" "}
+          Accept takes the incoming version (or confirms the current one when there is no incoming
+          row), reject keeps the chart as it is, and edit saves a provider-authored copy. Decisions
+          are recorded and audited; nothing is written to the chart in this phase.
         </p>
         {run ? (
           <p className="fine">
@@ -285,20 +329,34 @@ export default async function ReconcilePage({
             · {run.rulesVersion}
           </p>
         ) : null}
-        <form action={startRun}>
-          <input type="hidden" name="patientId" value={patientId} />
-          <button className="button" type="submit">
-            {run ? "Run reconciliation again" : "Run reconciliation"}
-          </button>
-        </form>
+        {canDecide ? (
+          <form action={startRun}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <button className="button" type="submit">
+              {run ? "Run reconciliation again" : "Run reconciliation"}
+            </button>
+          </form>
+        ) : (
+          <p className="fine">
+            You can read this reconciliation. Running it and recording decisions needs the provider
+            role.
+          </p>
+        )}
       </header>
       {error ? <p className="notice">{error}</p> : null}
       {run ? (
         <>
-          <Summary run={run} patientId={patientId} />
+          <Summary run={run} patientId={patientId} canDecide={canDecide} />
           {CATEGORIES.map((c) => (
-            <CategoryTable key={c} run={run} category={c} patientId={patientId} />
+            <CategoryTable
+              key={c}
+              run={run}
+              category={c}
+              patientId={patientId}
+              canDecide={canDecide}
+            />
           ))}
+          {session && canDecide ? <WriteBack session={session} runId={run.id} /> : null}
         </>
       ) : (
         <p>No reconciliation has been run for this patient yet.</p>

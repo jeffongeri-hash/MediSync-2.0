@@ -23,11 +23,14 @@ Target profile (start with a US Core-conformant FHIR bundle). Dry-run diff ("wha
 ## Phase 4: Reconciliation + AI (Capability 2)
 Side-by-side reconcile UI: incoming vs. current chart (meds, problems, allergies, PMH). Deterministic rules flag conflicts and duplicates; a cited PMH summary is rule-built by default, or written by Claude when ANTHROPIC_API_KEY is set (optional enhancement: Claude adds AI flags for what the rules cannot see). Accept/reject/edit per item, audit-logged. Evals: 20 synthetic cases checking that every claim has a valid source id and that there are no hallucinated conditions. Gate (no API key needed): key-free eval reported, i.e. the default summary passes the citation and condition checks on all 20 cases, rules catch every rule-detectable injected change, and the scorer rejects bad answers. The Claude pass rate is measured later with `pnpm eval --live` once a key exists; it is not part of the gate.
 
-## Phase 5: Epic SMART launch (sandbox)
-EHR launch + standalone launch, OAuth2/PKCE, scopes, patient context, fetch via Epic sandbox test patients. Embed the Phase 4 UI in the launch flow. Document what write-back the sandbox allows. Gate: launched from the sandbox with a test patient, read plus review flow working.
+## Phase 5: SMART launch (Epic and Oracle Health sandboxes)
+EHR launch + standalone launch, OAuth2/PKCE, scopes, patient context, fetch via sandbox test patients, for Epic and for Oracle Health (Cerner) Millennium. Embed the Phase 4 UI in the launch flow. Document what write-back each sandbox allows. Gate: launched from each sandbox with a test patient, read plus review flow working.
 
 ## Phase 6: Hardening
-Role-based access, encryption at rest, audit export, rate limits, error handling, a10y pass, security checklist, README for Epic review prep.
+Role-based access, encryption at rest, audit export, rate limits, error handling, a11y pass, security checklist, README for Epic and Oracle Health review prep. Gate: docs/SECURITY.md checklist with every item done, tested or deferred-with-reason; axe-core finds no serious or critical issues on any page; tests green for roles, rate limits, audit export, tamper evidence and no PHI in logs; README review section written; CI green.
+
+## Phase 7: Trial run (test it out)
+Use the app end to end the way a clinic would, with synthetic data only, and fix what breaks. Live Claude first: a one-case smoke test, then `pnpm eval --live` on the 20 cases (pass rate; every failing case triaged; prompt changes only with a re-run). Then a scripted trial of a production build (`next start`, DEMO_MODE off, DATA_KEYS set) against the mock SMART servers: launch as provider, viewer and admin; reconcile with the Claude summary; accept, reject and edit; transfer: dry run, provider approval and delivery to the mock receiving EHR (EHR B), with the record readable there under EHR B's ids; write-back download; audit export and verify; rate-limit and error paths. Every bug found gets a failing test before its fix. The Epic and Oracle Health sandbox runs stay manual (docs/EPIC_SANDBOX.md, docs/ORACLE_SANDBOX.md) and are not part of this gate. Gate: docs/reports/phase7-trial.md (each step: expected, seen, pass or fail, screenshot) with no open failures; live eval pass rate reported with every failing case explained; tests and CI green.
 
 ---
 

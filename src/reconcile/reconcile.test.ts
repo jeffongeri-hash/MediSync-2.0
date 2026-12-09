@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { templateResponder, type Responder } from "@/ai/responders";
+import { setLogSink } from "@/log";
 import { SYSTEM } from "@/mapping/systems";
 import { buildReconciliation, distinctFlags, type Reconciliation } from "@/reconcile/build";
 import { allergenProfile, drugProfile } from "@/reconcile/drugs";
 import { currentAsOf, defaultCutoff, toReconRow, type SourceRow } from "@/reconcile/rows";
-import { defaultResponder } from "@/reconcile/run";
+import { defaultResponder, summarizeReconciliation } from "@/reconcile/run";
 
 const CUTOFF = new Date("2025-01-01T00:00:00Z");
 let n = 0;
@@ -269,5 +271,90 @@ describe("defaultResponder", () => {
     expect(
       defaultResponder({ ANTHROPIC_API_KEY: "test-key", ANTHROPIC_MODEL: "claude-opus-5-5" }),
     ).toMatchObject({ name: "anthropic", model: "claude-opus-5-5" });
+  });
+});
+
+describe("Claude summary fallback", () => {
+  let restore: (() => void) | null = null;
+  const capture = () => {
+    const lines: string[] = [];
+    restore = setLogSink((line) => lines.push(line));
+    return lines;
+  };
+  afterEach(() => restore?.());
+
+  const sample = () =>
+    buildReconciliation([condition("FHIR_BUNDLE", "714628002", "Prediabetes (finding)")], CUTOFF);
+
+  const failing = (error: string, name: Responder["name"] = "anthropic"): Responder => ({
+    name,
+    model: "claude-sonnet-5-5",
+    async respond() {
+      return {
+        responder: name,
+        model: "claude-sonnet-5-5",
+        servedModel: null,
+        raw: null,
+        stopReason: null,
+        error,
+        usage: null,
+      };
+    },
+  });
+
+  it("keeps a successful Claude summary", async () => {
+    const lines = capture();
+    const live: Responder = { ...templateResponder(), name: "anthropic", model: "test-model" };
+    const chosen = await summarizeReconciliation(sample(), live);
+    expect(chosen.fallbackError).toBeNull();
+    expect(chosen.responder.name).toBe("anthropic");
+    expect(chosen.result.checked.claims.some((c) => c.valid)).toBe(true);
+    expect(chosen.disclosure).toMatchObject({ model: "test-model" });
+    expect(lines).toEqual([]);
+  });
+
+  it("falls back to the rule-built summary when Claude rejects the key or the call fails", async () => {
+    const lines = capture();
+    for (const error of ["authentication", "connection"]) {
+      const chosen = await summarizeReconciliation(sample(), failing(error));
+      expect(chosen.responder.name).toBe("template");
+      expect(chosen.fallbackError).toBe(error);
+      expect(chosen.result.checked.error).toBeNull();
+      expect(chosen.result.checked.claims.length).toBeGreaterThan(0);
+      expect(chosen.result.checked.claims.every((c) => c.valid)).toBe(true);
+      expect(chosen.disclosure?.model).toBe("claude-sonnet-5-5");
+    }
+    const logged = lines.map((line) => JSON.parse(line) as { event: string; code: string });
+    expect(logged).toEqual([
+      expect.objectContaining({ event: "reconcile.claude_fallback", code: "authentication" }),
+      expect.objectContaining({ event: "reconcile.claude_fallback", code: "connection" }),
+    ]);
+  });
+
+  it("logs a classified code and drops free text that could carry record content", async () => {
+    const lines = capture();
+    const chosen = await summarizeReconciliation(
+      sample(),
+      failing("bad_request: Jesús618 born 1961-03-02"),
+    );
+    expect(chosen.fallbackError).toBe("bad_request");
+    expect(chosen.result.checked.claims.every((c) => c.valid)).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      level: "warn",
+      event: "reconcile.claude_fallback",
+      code: "bad_request",
+    });
+    expect(lines[0]).not.toMatch(/Jes|1961/);
+  });
+
+  it("leaves a recorded replay failure alone", async () => {
+    const lines = capture();
+    const chosen = await summarizeReconciliation(sample(), failing("authentication", "replay"));
+    expect(chosen.fallbackError).toBeNull();
+    expect(chosen.responder.name).toBe("replay");
+    expect(chosen.disclosure).toBeNull();
+    expect(chosen.result.checked.claims).toEqual([]);
+    expect(lines).toEqual([]);
   });
 });

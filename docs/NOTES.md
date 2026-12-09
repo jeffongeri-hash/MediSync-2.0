@@ -82,3 +82,62 @@ build container's network policy. Re-check when those hosts are reachable, and n
   The seeded data has no therapeutic duplication or allergy-medication conflict among active rows; the eval injects them.
 - Phase 3 gaps, now surfaced by reconcile: C-CDA allergy onset and reaction severity show as `adds_detail` on the paired line,
   and C-CDA MedicationStatements are compared with their Bundle MedicationRequest on status, start, end and dose. Still not merged.
+
+## SMART launch (Phase 5, 2026-10-12)
+- Still blocked from the build container: every fhir.epic.com path tried (`/metadata`, `/.well-known/smart-configuration`,
+  `/oauth2/authorize`, `/oauth2/token` under interconnect-fhir-oauth) fails with proxy CONNECT 403; hl7.org and build.fhir.org
+  also 403, so SMART App Launch v2 rules were not re-checked. SMART_CLIENT_ID is not set. Node's fetch here does not use
+  HTTPS_PROXY (ENOTFOUND), so `pnpm smart:capability` must run where fhir.epic.com resolves.
+- Epic write-back: NOT yet documented from Epic's CapabilityStatement. Pending the manual run in docs/EPIC_SANDBOX.md, which
+  writes docs/reports/phase5-writeback-epic-sandbox.md (+ raw JSON). The secondary-source guesses above stay unverified.
+- fhirclient 3.0.0: entry points `browser`, `node` (Node req/res) and `hapi` only; `types/types.d.ts` is missing from the
+  package, so its public types resolve to `any` (skipLibCheck). `ready()` takes `state` from the URL and looks it up in the
+  storage we give it, so binding a launch to the browser comes from the per-cookie storage.
+- From memory, unverified against Epic: scope style (SMART v1 `.read` assumed; Epic may grant per its app registration
+  regardless), whether Condition search needs `category`, that S256 is listed in `code_challenge_methods_supported`, the
+  format of the id_token `fhirUser` claim, that a `http://localhost` redirect URI is accepted for non-production clients,
+  and whether the sandbox launches the app in a cross-site iframe (a SameSite=Lax cookie would then not reach the callback).
+- Verified only against the test mock (tests/mock-smart): EHR + standalone launch, PKCE, state binding, paging, partial
+  read failure, the reconcile flow inside the launch and the dry-run write-back (tests/db/smart.test.ts, tests/e2e/smart.spec.ts).
+
+## Oracle Health sandbox (Phase 5, 2026-10-12)
+- Blocked by the network policy (proxy CONNECT 403): fhir-ehr-code.cerner.com, fhir-open.cerner.com, authorization.cerner.com,
+  code-console.cerner.com, fhir.cerner.com, docs.oracle.com. Nothing about Oracle Health was verified from here.
+- From memory, unverified: sandbox iss `https://fhir-ehr-code.cerner.com/r4/ec2458f2-1e24-41c8-b71b-0e701af7583d` (secure
+  tenant; fhir-open.cerner.com is the unauthenticated twin and is not a SMART server); authorization on authorization.cerner.com;
+  SMART v1 and v2 scopes both accepted; provider apps may need `user/` instead of `patient/` scopes; Medication may not be a
+  separately readable resource (MedicationRequest carries medicationCodeableConcept); PKCE S256 advertised for public clients.
+- Write-back: NOT documented. Pending docs/ORACLE_SANDBOX.md step 6 (docs/reports/phase5-writeback-oracle-sandbox.md).
+- Verified only against two mock servers with separate client ids (tests/db/smart.test.ts, tests/e2e/smart.spec.ts).
+
+## Hardening (Phase 6, 2026-10-15)
+- Next 16 (from its bundled docs in `node_modules/next/dist/docs/`, not the web): middleware is renamed `proxy.ts` and runs
+  on the Node.js runtime; a nonce CSP needs dynamic rendering, so the root layout is `force-dynamic`.
+- fhirclient 3 `getFhirUser()` keeps only the last two path segments of the claim (`Practitioner/<id>`), so two EHRs
+  could produce the same actor. Phase 6 reads the verified claim itself and stores it absolute.
+- Postgres: `ORDER BY id` after `id::text AS "id"` sorts by the text alias (1, 10, 100). Qualify the column
+  (`audit_log.id`) when a query renames it.
+- Playwright: its TSX transform turns JSX inside imported app components into its own objects, and it cannot load the
+  generated Prisma client (ESM). The e2e tests reach the database through the `pnpm roles` CLI instead.
+- @axe-core/playwright 4.10.2: axe's stylesheet preload fetches cross-origin CSS (Google Fonts) and trips
+  `connect-src 'self'`. The a11y spec turns preload off and checks the page's own CSP report before axe runs.
+- `pnpm audit --prod` (2026-10-15): 3 advisories, all in the Prisma CLI's dependencies (`deepmerge-ts` < 8, `mysql2`
+  < 3.23.1). Not on the request path; see docs/SECURITY.md item 37.
+- Prettier on an existing file reformats unrelated lines and can move `@ts-expect-error` comments off their target
+  (it broke `src/audit/audit.test.ts` once). Format new files only.
+- Unverified, pending the sandbox runs: which hosts serve Epic's and Oracle Health's id_token issuer and JWKS (Phase 6
+  trusts the FHIR server's and the token endpoint's origins), whether either sandbox frames the app (and from which
+  origin; Oracle's code console is from memory `https://code-console.cerner.com`), and whether `fhirUser` is absolute.
+
+## Dependency and CI cleanup (2026-12-09)
+- `pnpm audit --prod` before this pass: 24 advisories (3 critical, 7 high, 11 moderate, 3 low). After Next 16.4.6,
+  Zod 4.6.7, fast-xml-parser 5.12.1, Prisma 7.10.1, and the pnpm overrides in package.json, prod reports none.
+  This supersedes the 2026-10-15 count above. A full `pnpm audit` still reports 2 moderate `minimatch` issues under
+  `eslint-config-next` (the lint toolchain only).
+- Next 16.5.1 is the current latest minor. This tree stays on 16.4.6, the latest 16.4 patch, which includes the
+  16.4.1 RCE fixes and the 16.4.5 fixes.
+- CI run 45722652839 failed in `playwright install --with-deps`: Playwright 1.56.1 has no chromium build for
+  `ubuntu26.04-x64` (`ubuntu-latest` that day). `@playwright/test` 1.65.2 lists that host in its dependency map.
+- `claude/new-session-gkirre` (d27bbb8), phase 5 (f40cda5) and phase 6 (bec4852) are linear ancestors of
+  `claude/phase-7-trial`. `origin/cursor/add-claude-skills-d700` (5d9e4df) is not; that skills commit was merged
+  into phase 6 (df38a34).
