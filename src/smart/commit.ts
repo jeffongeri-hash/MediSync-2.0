@@ -13,9 +13,13 @@ export async function postAcceptedWrites(input: {
   entries: Entry[];
   fetchFn?: typeof fetch;
   resolve?: ResolveFn;
+  /** Called once after a 401, to exchange a refresh token. */
+  refresh?: () => Promise<string | null>;
 }): Promise<{ sent: number; queued: number }> {
   if (!input.token || input.entries.length === 0) return { sent: 0, queued: input.entries.length };
   const host = new URL(input.iss).hostname;
+  let token = input.token;
+  let refreshed = false;
   let sent = 0;
   let queued = 0;
   for (const e of input.entries) {
@@ -28,7 +32,7 @@ export async function postAcceptedWrites(input: {
       const res = await safeFetch(url, {
         method: e.request.method,
         headers: {
-          authorization: `Bearer ${input.token}`,
+          authorization: `Bearer ${token}`,
           "content-type": "application/fhir+json",
           accept: "application/fhir+json",
         },
@@ -37,6 +41,29 @@ export async function postAcceptedWrites(input: {
         fetchFn: input.fetchFn,
         resolve: input.resolve,
       });
+      if (res.status === 401 && !refreshed && input.refresh) {
+        refreshed = true;
+        const next = await input.refresh();
+        if (next) {
+          token = next;
+          const again = await safeFetch(url, {
+            method: e.request.method,
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/fhir+json",
+              accept: "application/fhir+json",
+            },
+            body: JSON.stringify(e.resource),
+            allowHosts: [host],
+            fetchFn: input.fetchFn,
+            resolve: input.resolve,
+          });
+          if (again.ok) {
+            sent++;
+            continue;
+          }
+        }
+      }
       if (res.ok) sent++;
       else queued++;
     } catch {

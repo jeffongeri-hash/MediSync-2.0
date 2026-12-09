@@ -72,3 +72,79 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  smart-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: medisync
+          POSTGRES_PASSWORD: medisync
+          POSTGRES_DB: medisync
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medisync"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://medisync:medisync@localhost:5432/medisync
+      DEMO_MODE: "0"
+      SANDBOX_CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Per-run data key
+        run: echo "DATA_KEYS=ci:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:deploy
+      - run: pnpm db:seed
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test tests/e2e/smart-sandbox.spec.ts --workers=1
+
+  vendor-sandboxes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Epic and Oracle smart-configuration (skipped without secrets)
+        env:
+          SMART_EPIC_CLIENT_ID: ${{ secrets.SMART_EPIC_CLIENT_ID }}
+          SMART_ORACLE_CLIENT_ID: ${{ secrets.SMART_ORACLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1" iss="$2" id="$3"
+            if [ -z "$id" ]; then
+              echo "$name client id is not set; skipping"
+              return 0
+            fi
+            echo "checking $name"
+            curl -fsSL "$iss/.well-known/smart-configuration" -o /tmp/smart.json
+            python3 -c "import json; d=json.load(open('/tmp/smart.json')); assert d['authorization_endpoint'] and d['token_endpoint']"
+            curl -fsSL -o /dev/null "$iss/metadata"
+          }
+          check Epic "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4" "$SMART_EPIC_CLIENT_ID"
+          check Oracle "https://fhir-ehr-code.cerner.com/r4/ec2458f2-1e24-41c8-b71b-0e701af7583d" "$SMART_ORACLE_CLIENT_ID"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the compose stack
+        run: |
+          docker compose up --build -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3010/api/health && curl -fsS http://127.0.0.1:3010/api/ready; then
+              exit 0
+            fi
+            sleep 10
+          done
+          docker compose logs
+          exit 1

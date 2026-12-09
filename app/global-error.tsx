@@ -1,13 +1,22 @@
 "use client";
-// Last-resort boundary for errors in the root layout itself; it replaces the whole document.
-import "./globals.css";
-import { ErrorView } from "./error-view";
 
-export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+export default function GlobalError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
   return (
     <html lang="en">
       <body>
-        <ErrorView digest={error.digest} />
+        <main>
+          <h1>Something went wrong</h1>
+          <p>The reference is {error.digest ?? "unavailable"}. No record content is shown here.</p>
+          <button type="button" onClick={() => reset()}>
+            Try again
+          </button>
+        </main>
       </body>
     </html>
   );

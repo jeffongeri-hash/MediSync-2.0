@@ -1,6 +1,7 @@
 // SMART on FHIR launch settings (Phase 5). Parsed only when a launch route runs, so the rest of the app needs none of
 // them. Errors name the variables, never their values.
 import { z } from "zod";
+import { sandboxPreset } from "@/smart/presets";
 
 /** Resource types read at launch. Scopes and the record fetch both come from this list. */
 export const READ_TYPES = [
@@ -54,7 +55,7 @@ const SERVER_NAME = /^[a-z][a-z0-9-]{0,19}$/;
 /** SMART_<NAME>_<FIELD> for a server name ("oracle" -> SMART_ORACLE_ISS). */
 export const serverVar = (
   name: string,
-  field: "ISS" | "CLIENT_ID" | "SCOPE" | "FRAME_ANCESTORS",
+  field: "ISS" | "CLIENT_ID" | "SCOPE" | "FRAME_ANCESTORS" | "PRESET",
 ) =>
   `SMART_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
 
@@ -94,9 +95,12 @@ export function smartServers(env: Record<string, string | undefined> = process.e
     servers = list.map((name) => {
       const clientId = blank(env[serverVar(name, "CLIENT_ID")]);
       if (!clientId) missing.push(serverVar(name, "CLIENT_ID"));
+      const presetId = blank(env[serverVar(name, "PRESET")]);
+      const preset = sandboxPreset(presetId);
+      if (presetId && !preset) missing.push(`${serverVar(name, "PRESET")} (epic, oracle-secure, oracle-open, smart)`);
       return {
         name,
-        iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")])),
+        iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")]) ?? preset?.iss),
         clientId: clientId ?? "",
         readScopes: scopes(env[serverVar(name, "SCOPE")]),
       };

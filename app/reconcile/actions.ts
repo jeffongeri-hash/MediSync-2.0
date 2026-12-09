@@ -160,9 +160,17 @@ export async function commitAccepted(formData: FormData) {
   const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
   if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
   let token: string | null = null;
+  let cred: { access: string; refresh?: string; tokenUrl?: string; clientId?: string } | null = null;
   if (session.writeTokenEnc) {
     try {
-      token = unseal<string>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
+      const raw = unseal<unknown>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
+      cred =
+        typeof raw === "string"
+          ? { access: raw }
+          : raw && typeof raw === "object" && typeof (raw as { access?: unknown }).access === "string"
+            ? (raw as { access: string; refresh?: string; tokenUrl?: string; clientId?: string })
+            : null;
+      token = cred?.access ?? null;
     } catch {
       token = null;
     }
@@ -176,7 +184,28 @@ export async function commitAccepted(formData: FormData) {
     fhirPatientId: session.fhirPatientId,
     now: new Date(),
   });
-  const result = await postAcceptedWrites({ iss: session.iss, token, entries });
+  const result = await postAcceptedWrites({
+    iss: session.iss,
+    token,
+    entries,
+    refresh: async () => {
+      if (!cred?.refresh || !cred.tokenUrl) return null;
+      const body = new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: cred.refresh,
+        ...(cred.clientId ? { client_id: cred.clientId } : {}),
+      });
+      const res = await fetch(cred.tokenUrl, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        body,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json().catch(() => null)) as { access_token?: unknown } | null;
+      return json && typeof json.access_token === "string" ? json.access_token : null;
+    },
+  });
   await recordAudit(getDb(), {
     actor,
     action: "EXPORT",

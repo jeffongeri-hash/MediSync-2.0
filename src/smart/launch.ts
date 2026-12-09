@@ -7,6 +7,7 @@ import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
 import { authorizeUrl, completeAuthorization } from "@/smart/adapter";
 import { demoBlocksOutsideHost } from "@/security/demo";
+import { withFhirRetry } from "@/smart/retry";
 import { seal } from "@/smart/crypto";
 import { summarizeCapability, type CapabilitySummary } from "@/smart/capability";
 import { fetchJson, verifyIdToken, type FetchJson } from "@/smart/idtoken";
@@ -176,7 +177,7 @@ export async function completeLaunch(
   const sourceSystem = sourceSystemFor(session.iss);
 
   const get: FhirGet = (u) =>
-    client.request({ url: u, headers: { accept: "application/fhir+json" } });
+    withFhirRetry(() => client.request({ url: u, headers: { accept: "application/fhir+json" } }));
   let record: Awaited<ReturnType<typeof readPatientRecord>>;
   try {
     record = await readPatientRecord(get, session.iss, fhirPatientId);
@@ -228,7 +229,20 @@ export async function completeLaunch(
 
   // Drop the PKCE state. Keep only the access token, sealed, so a provider can commit accepted lines this session.
   const accessToken = state.tokenResponse.access_token;
-  const writeTokenEnc = typeof accessToken === "string" ? seal(accessToken, cfg.sessionKey, session.id) : null;
+  const refresh = state.tokenResponse.refresh_token;
+  const writeTokenEnc =
+    typeof accessToken === "string"
+      ? seal(
+          {
+            access: accessToken,
+            ...(typeof refresh === "string" ? { refresh } : {}),
+            ...(typeof state.tokenUri === "string" ? { tokenUrl: state.tokenUri } : {}),
+            clientId: server.clientId,
+          },
+          cfg.sessionKey,
+          session.id,
+        )
+      : null;
   const done = await db.smartSession.update({
     where: { id: session.id },
     data: {

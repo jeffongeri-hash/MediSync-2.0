@@ -424,6 +424,8 @@ model SmartSession {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   expiresAt      DateTime  @map("expires_at")
+  /// Sliding idle clock. A session unused for SESSION_IDLE_SEC (default 30 minutes) is dead even if expires_at is later.
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
   /// "ehr" | "standalone"
   launchType     String    @map("launch_type")
   iss            String
