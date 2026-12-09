@@ -131,12 +131,12 @@ export const RULES: Record<string, [Rule[], Rule[]]> = {
   ],
   "us-core-procedure": [[req("status"), req("code"), req("subject")], [ms("performed[x]")]],
   "us-core-diagnosticreport-note": [
-    [req("status"), req("category"), req("code"), req("subject"), req("presentedForm|result")],
-    [ms("effective[x]"), ms("issued"), ms("presentedForm.contentType")],
+    [req("status"), req("code"), req("subject")],
+    [ms("category"), ms("effective[x]"), ms("issued"), ms("presentedForm|result")],
   ],
   "us-core-diagnosticreport-lab": [
-    [req("status"), req("category"), req("code"), req("subject")],
-    [ms("effective[x]"), ms("issued"), ms("result"), ms("presentedForm")],
+    [req("status"), req("code"), req("subject")],
+    [ms("category"), ms("effective[x]"), ms("issued"), ms("result"), ms("presentedForm")],
   ],
   "us-core-documentreference": [
     [

@@ -75,7 +75,9 @@ describe.skipIf(!process.env.DATABASE_URL)("mapping pass (database)", () => {
         expect(r.duplicateOfId).toBeNull();
         continue;
       }
-      const primary = byId.get(r.duplicateOfId ?? "");
+      // A note or the C-CDA document itself may exist only in that file. It stays a primary.
+      if (!r.duplicateOfId) continue;
+      const primary = byId.get(r.duplicateOfId);
       expect(primary?.sourceRecord.format, r.id).toBe("FHIR_BUNDLE");
       expect(primary?.patientId).toBe(r.patientId);
     }

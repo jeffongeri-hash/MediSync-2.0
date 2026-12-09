@@ -315,7 +315,7 @@ export function ccdaToDrafts(rawText: string): CcdaDrafts {
       drafts.push(...mapper(el, path, ctx, subject));
     });
   });
-  drafts.push(wholeDocument(rawText, ctx, subject, drafts));
+  drafts.push(wholeDocument(rawText, doc, ctx, subject, drafts));
   return { drafts, issues: ctx.issues, patientId };
 }
 
@@ -429,15 +429,17 @@ function narrativeNotes(doc: XNode, ctx: Ctx, subject: { reference: string }): D
 
 function wholeDocument(
   rawText: string,
+  doc: XNode,
   ctx: Ctx,
   subject: { reference: string },
   drafts: Draft[],
 ): Draft {
   const enc = drafts.find((d) => d.resource.resourceType === "Encounter");
   const encounterId = typeof enc?.resource.id === "string" ? enc.resource.id : null;
-  const meta = authorOf(kid(parseXml(rawText) ?? undefined, "ClinicalDocument"), ctx, "/ClinicalDocument");
+  const meta = authorOf(doc, ctx, "/ClinicalDocument");
+  const id = `ccda-${ctx.docKey.slice(0, 16)}`;
   return noteResource(
-    "ccda-document",
+    id,
     "34133-9",
     "Summary of episode note",
     rawText,

@@ -19,7 +19,7 @@ describe("parseCcda", () => {
       "MedicationStatement/med-ccda-1",
       "Immunization/imm-ccda-1",
       "Encounter/enc-ccda-1",
-      "DocumentReference/ccda-document",
+      expect.stringMatching(/^DocumentReference\/ccda-[0-9a-f]{16}$/),
     ]);
     expect(r.resources.every((x) => x.sourcePatientId === "p-ccda-1")).toBe(true);
     expect(r.resources[1]!.sourcePath).toBe("/ClinicalDocument/component/structuredBody/component[1]/section/entry[1]/act");
