@@ -3,9 +3,10 @@
 // (docs/DECISIONS.md), so a remote URL is refused at configuration, never sent to. Errors name variables and codes,
 // never values or the target's diagnostics (which may echo record content).
 import { z } from "zod";
+import { isOutputProfile, type OutputProfile } from "@/export/profiles";
 
 /** A receiving EHR: TRANSFER_TARGETS name, a label for the UI, and its FHIR base URL (no trailing slash). */
-export type TransferTarget = { name: string; label: string; url: string };
+export type TransferTarget = { name: string; label: string; url: string; profile: OutputProfile };
 
 export class TransferTargetError extends Error {}
 
@@ -13,7 +14,7 @@ const TARGET_NAME = /^[a-z][a-z0-9-]{0,19}$/;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /** TRANSFER_<NAME>_<FIELD> for a target name ("ehr-b" -> TRANSFER_EHR_B_URL). */
-export const targetVar = (name: string, field: "URL" | "LABEL") =>
+export const targetVar = (name: string, field: "URL" | "LABEL" | "PROFILE") =>
   `TRANSFER_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
 
 /** TRANSFER_TARGETS=ehrb with TRANSFER_EHRB_URL (a FHIR base) and optional TRANSFER_EHRB_LABEL. Unset: none. */
@@ -41,7 +42,17 @@ export function transferTargets(
       throw new TransferTargetError(
         `${v} is not a loopback test server; sending to a real EHR is off (docs/DECISIONS.md)`,
       );
-    return { name, label: env[targetVar(name, "LABEL")]?.trim() || name, url: raw };
+    const profileRaw = env[targetVar(name, "PROFILE")]?.trim() || "us-core";
+    if (!isOutputProfile(profileRaw))
+      throw new TransferTargetError(
+        `${targetVar(name, "PROFILE")} must be us-core, epic, or oracle`,
+      );
+    return {
+      name,
+      label: env[targetVar(name, "LABEL")]?.trim() || name,
+      url: raw,
+      profile: profileRaw,
+    };
   });
 }
 

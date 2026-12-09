@@ -142,6 +142,25 @@ build container's network policy. Re-check when those hosts are reachable, and n
   `claude/phase-7-trial`. `origin/cursor/add-claude-skills-d700` (5d9e4df) is not; that skills commit was merged
   into phase 6 (df38a34).
 
+## Notes, target profiles, and Bulk Data (2026-12-09)
+- DocumentReference and DiagnosticReport attachment bytes are sealed in `attachments` (same AES-256-GCM pattern as
+  raw_text). Canonical JSON keeps `urn:medisync:attachment:<sha256>` only.
+- Output profiles: `TRANSFER_<NAME>_PROFILE` = `us-core` (default), `epic`, or `oracle`. Epic's public document-write
+  examples use a Binary the DocumentReference points at. Oracle Health's examples keep the bytes inline. Both are
+  from memory of public docs; the Epic and Oracle sandboxes were not re-checked. US Core stays the baseline.
+- C-CDA: the six US Core clinical-note LOINC sections become DocumentReferences, and the whole document is stored as
+  an `application/xml` attachment (LOINC 34133-9). Other real-world entry templates beyond the existing Synthea set
+  are still `unmapped_section`.
+- Bulk Data Patient/$export is loopback-only (`/intake`). A remote pull is refused.
+- Official HL7 validator: this environment has Java 21 and `https://hl7.org/fhir/R4/` answers, but
+  `https://packages.fhir.org/hl7.fhir.r4.core/4.0.1` returned an HTTP error, and the validator CLI downloads its
+  core package and US Core from that host on first run. A CI job would be `actions/setup-java` (21), download
+  `validator_cli.jar` from the hapifhir GitHub release, then
+  `java -jar validator_cli.jar bundle.json -version 4.0.1 -ig hl7.fhir.us.core#6.1.0`. It is not wired until
+  packages.fhir.org is reachable from GitHub Actions without a pre-seeded cache.
+- Still deferred: an allowlisted HTTPS path for a remote receiving EHR (private IPs and plain HTTP would stay
+  refused), and the UMLS-licensed SNOMED to ICD-10-CM map.
+
 ## Transfer usability, first slice (2026-12-09)
 - Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
   (open mapping issues; provider resolve or ignore). Uploads are rate-limited and audited. Remote transfer targets

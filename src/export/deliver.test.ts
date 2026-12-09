@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { postTransaction, transferTargets, TransferTargetError } from "@/export/deliver";
 
-const target = { name: "ehrb", label: "EHR B", url: "http://127.0.0.1:4020/fhir" };
+const target = { name: "ehrb", label: "EHR B", url: "http://127.0.0.1:4020/fhir", profile: "us-core" as const };
 const bundle = JSON.stringify({
   resourceType: "Bundle",
   type: "transaction",
@@ -40,8 +40,8 @@ describe("transfer targets", () => {
         TRANSFER_EHR_C_URL: "http://localhost:4030/fhir",
       }),
     ).toEqual([
-      { name: "ehrb", label: "EHR B (mock)", url: "http://127.0.0.1:4020/fhir" },
-      { name: "ehr-c", label: "ehr-c", url: "http://localhost:4030/fhir" },
+      { name: "ehrb", label: "EHR B (mock)", url: "http://127.0.0.1:4020/fhir", profile: "us-core" },
+      { name: "ehr-c", label: "ehr-c", url: "http://localhost:4030/fhir", profile: "us-core" },
     ]);
     expect(transferTargets({})).toEqual([]);
   });

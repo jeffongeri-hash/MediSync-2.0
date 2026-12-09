@@ -100,6 +100,15 @@ export async function TransferSection({
             </option>
           ))}
         </select>
+        <label htmlFor="transfer-target">Receiving EHR</label>
+        <select id="transfer-target" name="target" defaultValue="">
+          <option value="">US Core (no target profile)</option>
+          {targets.map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.label}
+            </option>
+          ))}
+        </select>
         <button className="button-quiet" type="submit">
           1. Run dry run
         </button>

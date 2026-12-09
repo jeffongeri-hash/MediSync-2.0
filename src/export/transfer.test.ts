@@ -267,6 +267,7 @@ describe("fidelity report", () => {
       "## Added by the transfer",
       "## Available only in a linked duplicate",
       "## Conformance",
+      "## Notes and documents",
       "## Open review-queue items",
       "## Caveats",
     ]) {

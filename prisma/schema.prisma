@@ -76,6 +76,7 @@ model Patient {
   sourceRecords      SourceRecord[]
   canonicalResources CanonicalResource[]
   mappingIssues      MappingIssue[]
+  attachments        Attachment[]
   transferJobs       TransferJob[]
   reconciliationRuns ReconciliationRun[] @relation("RunPatient")
   incomingRuns       ReconciliationRun[] @relation("RunIncomingPatient")
@@ -107,6 +108,7 @@ model SourceRecord {
   patient            Patient?            @relation(fields: [patientId], references: [id])
   canonicalResources CanonicalResource[]
   mappingIssues      MappingIssue[]
+  attachments        Attachment[]
   reconciliationRuns ReconciliationRun[]
   smartSessions      SmartSession[]
 
@@ -146,6 +148,7 @@ model CanonicalResource {
   patient       Patient              @relation(fields: [patientId], references: [id])
   sourceRecord  SourceRecord         @relation(fields: [sourceRecordId], references: [id])
   mappingIssues MappingIssue[]
+  attachments   Attachment[]
   duplicateOf   CanonicalResource?   @relation("Duplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
   duplicates    CanonicalResource[]  @relation("Duplicates")
   currentItems  ReconciliationItem[] @relation("ItemCurrent")
@@ -156,6 +159,29 @@ model CanonicalResource {
   @@index([patientId, dedupeKey])
   @@index([mappingStatus])
   @@map("canonical_resources")
+}
+
+/// Attachment bytes for a note or document. Sealed like source_records.raw_text; the canonical JSON keeps only
+/// a urn:medisync:attachment:<sha256> pointer.
+model Attachment {
+  id                  String   @id @default(uuid()) @db.Uuid
+  patientId           String   @map("patient_id") @db.Uuid
+  sourceRecordId      String   @map("source_record_id") @db.Uuid
+  canonicalResourceId String?  @map("canonical_resource_id") @db.Uuid
+  contentType         String   @map("content_type")
+  sha256              String
+  byteSize            Int      @map("byte_size")
+  /// enc:<keyId>:<sealed base64 of the raw bytes>, or the base64 itself when DATA_KEYS is unset in development.
+  bytes               String
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  patient           Patient            @relation(fields: [patientId], references: [id])
+  sourceRecord      SourceRecord       @relation(fields: [sourceRecordId], references: [id])
+  canonicalResource CanonicalResource? @relation(fields: [canonicalResourceId], references: [id])
+
+  @@index([patientId])
+  @@index([canonicalResourceId])
+  @@map("attachments")
 }
 
 /// Review queue: validation failures, unmapped codes, lossy conversions. Nothing is silently dropped.

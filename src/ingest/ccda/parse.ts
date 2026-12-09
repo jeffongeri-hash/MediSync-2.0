@@ -294,6 +294,9 @@ export function ccdaToDrafts(rawText: string): CcdaDrafts {
   const subject = { reference: `Patient/${patientId}` };
   const drafts: Draft[] = [patient];
 
+  const noteDocs = narrativeNotes(doc, ctx, subject);
+  drafts.push(...noteDocs);
+
   kids(at(doc, "component", "structuredBody"), "component").forEach((comp, ci) => {
     const section = kid(comp, "section");
     const sPath = `/ClinicalDocument/component/structuredBody/component[${ci + 1}]/section`;
@@ -312,5 +315,137 @@ export function ccdaToDrafts(rawText: string): CcdaDrafts {
       drafts.push(...mapper(el, path, ctx, subject));
     });
   });
+  drafts.push(wholeDocument(rawText, doc, ctx, subject, drafts));
   return { drafts, issues: ctx.issues, patientId };
+}
+
+const NOTE_LOINC: Record<string, string> = {
+  "18842-5": "Discharge summary",
+  "34117-2": "History and physical note",
+  "11506-3": "Progress note",
+  "11488-4": "Consult note",
+  "18748-4": "Diagnostic imaging study",
+  "11502-2": "Laboratory report",
+};
+const LOINC = "http://loinc.org";
+const NOTE_CATEGORY = {
+  coding: [
+    {
+      system: "http://hl7.org/fhir/us/core/CodeSystem/us-core-documentreference-category",
+      code: "clinical-note",
+    },
+  ],
+};
+
+function personName(n: XNode | undefined): string | null {
+  if (!n) return null;
+  const given = kids(n, "given").flatMap((g) => text(g) ?? []);
+  const family = text(kid(n, "family"));
+  const name = [...given, family].filter(Boolean).join(" ");
+  return name || null;
+}
+
+function authorOf(node: XNode | undefined, ctx: Ctx, path: string): { display?: string; date?: string } {
+  const author = kid(node, "author");
+  const when = ts(attr(kid(author, "time"), "value"), ctx, `${path}/author/time`);
+  const display = personName(at(author, "assignedAuthor", "assignedPerson", "name"));
+  return { ...(display ? { display } : {}), ...(when?.includes("T") ? { date: when } : {}) };
+}
+
+function narrativeText(n: XNode | undefined): string {
+  if (!n) return "";
+  const parts: string[] = [];
+  const walk = (node: XNode) => {
+    const bit = text(node);
+    if (bit) parts.push(bit);
+    for (const [k, v] of Object.entries(node)) {
+      if (k.startsWith("@_") || k === "#text" || !Array.isArray(v)) continue;
+      for (const child of v) if (child && typeof child === "object") walk(child);
+    }
+  };
+  walk(n);
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
+function noteResource(
+  id: string,
+  loinc: string,
+  display: string,
+  body: string,
+  contentType: string,
+  meta: { display?: string; date?: string },
+  subject: { reference: string },
+  encounterId: string | null,
+): Draft {
+  return {
+    path: `/ClinicalDocument/note/${id}`,
+    resource: {
+      resourceType: "DocumentReference",
+      id,
+      status: "current",
+      type: { coding: [{ system: LOINC, code: loinc, display }] },
+      category: [NOTE_CATEGORY],
+      subject,
+      ...(meta.date ? { date: meta.date } : {}),
+      ...(meta.display ? { author: [{ display: meta.display }] } : {}),
+      ...(encounterId ? { context: { encounter: [{ reference: `Encounter/${encounterId}` }] } } : {}),
+      content: [
+        {
+          attachment: {
+            contentType,
+            title: display,
+            data: Buffer.from(body, "utf8").toString("base64"),
+          },
+        },
+      ],
+    },
+  };
+}
+
+/** US Core clinical-note sections: the human-readable narrative becomes a DocumentReference. */
+function narrativeNotes(doc: XNode, ctx: Ctx, subject: { reference: string }): Draft[] {
+  const out: Draft[] = [];
+  const fromDoc = authorOf(doc, ctx, "/ClinicalDocument");
+  kids(at(doc, "component", "structuredBody"), "component").forEach((comp, ci) => {
+    const section = kid(comp, "section");
+    const code = attr(kid(section, "code"), "code") ?? "";
+    const display = NOTE_LOINC[code];
+    if (!display) return;
+    const body = narrativeText(kid(section, "text"));
+    if (!body) return;
+    const path = `/ClinicalDocument/component/structuredBody/component[${ci + 1}]/section`;
+    const local = authorOf(section, ctx, path);
+    const meta = {
+      display: local.display ?? fromDoc.display,
+      date: local.date ?? fromDoc.date,
+    };
+    const id = `note-${code}-${ci + 1}`.replace(/[^A-Za-z0-9\-.]/g, "").slice(0, 64);
+    out.push(
+      noteResource(id, code, text(kid(section, "title")) || display, body, "text/plain", meta, subject, null),
+    );
+  });
+  return out;
+}
+
+function wholeDocument(
+  rawText: string,
+  doc: XNode,
+  ctx: Ctx,
+  subject: { reference: string },
+  drafts: Draft[],
+): Draft {
+  const enc = drafts.find((d) => d.resource.resourceType === "Encounter");
+  const encounterId = typeof enc?.resource.id === "string" ? enc.resource.id : null;
+  const meta = authorOf(doc, ctx, "/ClinicalDocument");
+  const id = `ccda-${ctx.docKey.slice(0, 16)}`;
+  return noteResource(
+    id,
+    "34133-9",
+    "Summary of episode note",
+    rawText,
+    "application/xml",
+    meta,
+    subject,
+    encounterId,
+  );
 }

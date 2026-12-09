@@ -28,6 +28,7 @@ export function dataKeys(env: Env = process.env): DataKeys | null {
 
 export const rawTextAad = (sha256: string) => `source_records.raw_text:${sha256}`;
 export const bundleAad = (sha256: string) => `transfer_jobs.bundle:${sha256}`;
+export const attachmentAad = (sha256: string) => `attachments.bytes:${sha256}`;
 
 /** The key id a stored value was sealed with, or null for plaintext. */
 export const keyIdOf = (stored: string): string | null =>

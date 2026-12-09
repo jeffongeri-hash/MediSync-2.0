@@ -20,8 +20,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let ehrb: MockSmart;
     let down: MockSmart;
     const targets = () => [
-      { name: "ehrb", label: "EHR B", url: ehrb.iss },
-      { name: "down", label: "Down", url: down.iss },
+      { name: "ehrb", label: "EHR B", url: ehrb.iss, profile: "us-core" as const },
+      { name: "down", label: "Down", url: down.iss, profile: "us-core" as const },
     ];
     const dryRun = async () =>
       (await runTransfer(db, { patientId, actor, dryRun: true, exportedAt: AT })).jobId;

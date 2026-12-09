@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { workspaceAccess } from "@/intake/access";
 import { isUploadError, UPLOAD_ERRORS } from "@/intake/validate";
 import { allows, Role } from "@/security/roles";
-import { uploadRecord } from "./actions";
+import { pullBulkExport, uploadRecord } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "MediSync Upload" };
@@ -25,6 +25,8 @@ function notice(query: { error?: string; detail?: string; retry?: string }): str
   if (isUploadError(error)) return UPLOAD_ERRORS[error];
   if (error === "launch") return "Open MediSync from your EHR to upload a record.";
   if (error === "format") return "Choose FHIR bundle, NDJSON, or C-CDA.";
+  if (error === "bulk")
+    return "Bulk export needs a loopback FHIR base URL, and the export has to finish with at least one file.";
   if (error === "role")
     return query.detail?.startsWith("This needs the provider role")
       ? query.detail
@@ -47,6 +49,7 @@ export default async function IntakePage({
     retry?: string;
     source?: string;
     again?: string;
+    bulk?: string;
   }>;
 }) {
   const query = await searchParams;
@@ -120,10 +123,26 @@ export default async function IntakePage({
           </button>
         </form>
       ) : (
-        <p className="notice">
-          Uploading a record needs the provider role. You can still read the review queue.
-        </p>
+        <p className="notice">Uploading a record needs the provider role. You can still read the review queue.</p>
       )}
+
+      {canUpload ? (
+        <form action={pullBulkExport} className="upload-form">
+          <h2>Pull a Bulk Data $export</h2>
+          <p className="section-lede">
+            Kick off Patient/$export on a loopback FHIR server, wait for the NDJSON files, and ingest them.
+            A remote host is refused.
+          </p>
+          <label htmlFor="baseUrl">FHIR base URL</label>
+          <input id="baseUrl" name="baseUrl" type="url" required placeholder="http://127.0.0.1:4010/fhir" />
+          <button className="button" type="submit">
+            Pull $export
+          </button>
+        </form>
+      ) : null}
+      {query.bulk && /^\d+$/.test(query.bulk) ? (
+        <p className="sent">Imported {query.bulk} NDJSON file(s) from the bulk export.</p>
+      ) : null}
 
       {source ? (
         <section aria-labelledby="result-h">
