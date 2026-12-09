@@ -14,7 +14,7 @@ test("run a reconciliation, review the cited summary, accept a line and save an 
   await expect(page.getByRole("heading", { name: "Summary" })).toBeVisible();
   // Without an API key the summary is rule-built, and says so.
   await expect(page.getByText(/Rule-built summary|Claude/).first()).toBeVisible();
-  for (const name of ["Problems", "Medications", "Allergies"])
+  for (const name of ["Problems", "Medications", "Allergies", "Immunizations", "Notes and documents"])
     await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
   const firstCite = page.locator(".claim .cite").first();
   await expect(firstCite).toHaveText(/^[CI]\d+$/);
@@ -23,7 +23,7 @@ test("run a reconciliation, review the cited summary, accept a line and save an 
     has: page.getByRole("heading", { name: "Allergies" }),
   });
   const line = allergies.locator("tbody tr").first();
-  await expect(line).toContainText(/adds|Same|Differs/);
+  await expect(line).toContainText(/adds|Duplicate|Conflicting|New|Discontinued/);
   await line.getByRole("button", { name: "Accept" }).click();
   await expect(allergies.locator("tbody tr").first()).toContainText("Accepted by demo:provider", {
     timeout: 20_000,

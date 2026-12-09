@@ -16,6 +16,8 @@ export const MOCK_TYPES = [
   "MedicationRequest",
   "Medication",
   "AllergyIntolerance",
+  "Immunization",
+  "DocumentReference",
   "Encounter",
 ];
 export const MOCK_PRACTITIONER = "Practitioner/mock-practitioner-1";
@@ -101,6 +103,7 @@ function capabilityStatement(iss: string, base: string) {
     MedicationRequest: read,
     Medication: ["read"],
     AllergyIntolerance: [...read, "create"],
+    Immunization: [...read, "create"],
     Encounter: read,
     DocumentReference: [...read, "create"],
   };
@@ -144,6 +147,8 @@ const COMPARTMENT_FIELD: Record<string, string> = {
   Condition: "subject",
   MedicationRequest: "subject",
   AllergyIntolerance: "patient",
+  Immunization: "patient",
+  DocumentReference: "subject",
   Encounter: "subject",
 };
 

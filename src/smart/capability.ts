@@ -12,6 +12,7 @@ export const RECONCILE_WRITE_TYPES = [
   "MedicationRequest",
   "MedicationStatement",
   "AllergyIntolerance",
+  "Immunization",
 ] as const;
 export const DOCUMENT_WRITE_TYPES = ["DocumentReference", "Binary"] as const;
 

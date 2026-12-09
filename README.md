@@ -1,8 +1,9 @@
 # MediSync
 
 A SMART on FHIR app that transfers patient records between EHRs and reconciles outside records
-(meds, problems, allergies, PMH). AI suggestions are optional and a provider must accept each one
-before anything is kept. **Synthetic data only** (Synthea fixtures and local mock EHRs).
+(meds, problems, allergies, immunizations, notes, and PMH). AI suggestions are optional and a
+provider must accept each one before anything is kept. **Synthetic data only** (Synthea fixtures
+and local mock EHRs).
 
 Status: Phases 0 through 7 are in this tree. See `docs/BUILD_PLAN.md` for the gates and
 `docs/SECURITY.md` for the security checklist.
@@ -12,12 +13,14 @@ Status: Phases 0 through 7 are in this tree. See `docs/BUILD_PLAN.md` for the ga
 | 0–1 | App scaffold. Synthea ingest (FHIR Bundle, NDJSON, C-CDA) into a Zod-validated FHIR R4 model. |
 | 2 | Terminology mapping (SNOMED, RxNorm, LOINC, ICD-10) and dedupe. Unmapped codes stay in a review queue. |
 | 3 | US Core transfer bundle, dry run, and a fidelity report (`pnpm transfer`). |
-| 4 | Side-by-side reconciliation. The summary is rule-built. With `ANTHROPIC_API_KEY` set, Claude writes it; if the key is rejected or the call fails, the page shows the rule-built summary. |
+| 4 | Side-by-side reconciliation for problems, medications, allergies, immunizations, notes, and PMH. Items are new, duplicate, conflicting, or discontinued. A provider can accept, reject, edit, or accept/reject every new line in a section. The summary is rule-built. With `ANTHROPIC_API_KEY` set, Claude writes it; if the key is rejected or the call fails, the page shows the rule-built summary. |
 | 5 | SMART on FHIR launch (EHR and standalone, PKCE S256), verified against the in-repo mock servers. The Epic and Oracle Health sandbox runs (`docs/EPIC_SANDBOX.md`, `docs/ORACLE_SANDBOX.md`) are still outstanding. |
 | 6 | Roles, encryption at rest, audit hash chain, rate limits, CSP, and an accessibility check. |
-| 7 | A provider can approve a dry-run transfer and send that exact bundle to a loopback mock receiving EHR (`pnpm mock:ehrb`). A remote URL is refused. Reconcile write-back stays a downloaded dry run. |
+| 7 | A provider can approve a dry-run transfer and send that exact bundle. Loopback (`pnpm mock:ehrb`) works with no extra flag. A remote EHR needs `TRANSFER_<NAME>_REMOTE=1` and stays HTTPS-only. From a SMART launch, Commit writes accepted reconcile lines when the server allows it; otherwise they stay in the export package. |
 
-Still mock or synthetic: every seeded patient is a Synthea fixture; SMART launch and transfer delivery in tests talk to `tests/mock-smart` (`pnpm mock:smart`, `pnpm mock:ehrb`); no Epic or Oracle Health sandbox run is recorded here; Claude is optional and unused unless a key is set. `/intake` accepts a FHIR bundle, NDJSON, or C-CDA file (synthetic only). `/review` is the mapping review queue. A receiving EHR still has to be a loopback address.
+Still mock or synthetic: every seeded patient is a Synthea fixture; SMART launch and transfer delivery in tests talk to `tests/mock-smart` (`pnpm mock:smart`, `pnpm mock:ehrb`); no Epic or Oracle Health sandbox run is recorded here; Claude is optional and unused unless a key is set. `/intake` accepts a FHIR bundle, NDJSON, or C-CDA file (synthetic only). `/review` is the mapping review queue. A remote receiving EHR is off until `TRANSFER_<NAME>_REMOTE=1`.
+
+Open `/reconcile` in demo mode, or launch from the mock EHR and choose an outside record. The chart comparison covers medications, allergies, problems, immunizations, and notes. Accept, reject, and edit are provider-only and audited. Commit, on a launch, posts the accepted FHIR writes the server declares and leaves the rest in the downloadable package.
 
 ## Quick start
 

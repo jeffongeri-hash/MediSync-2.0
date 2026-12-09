@@ -65,6 +65,7 @@ describe.skipIf(!process.env.DATABASE_URL)("SMART launch (database + mock server
       where: { iss: { in: ports.map((p) => `http://127.0.0.1:${p}/fhir`) } },
     });
     const records = { sourceRecord: { sourceSystem } };
+    await db.attachment.deleteMany({ where: records });
     await db.mappingIssue.deleteMany({ where: records });
     await db.canonicalResource.deleteMany({ where: records });
     await db.sourceRecord.deleteMany({ where: { sourceSystem } });
@@ -95,14 +96,14 @@ describe.skipIf(!process.env.DATABASE_URL)("SMART launch (database + mock server
     await db.$disconnect();
   });
 
-  it("EHR launch: PKCE authorize, token, patient + encounter context, paged read, ingest, audit, tokens dropped", async () => {
+  it("EHR launch: PKCE authorize, token, patient + encounter context, paged read, ingest, audit, state dropped", async () => {
     const { begun, callback, token } = await ehrLaunch();
     const auth = new URL(begun.location);
     expect(auth.origin + auth.pathname).toBe(`${mock.base}/oauth2/authorize`);
     expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
     expect(auth.searchParams.get("aud")).toBe(mock.iss);
     expect(auth.searchParams.get("scope")).toBe(
-      "launch openid fhirUser patient/Patient.read patient/Condition.read patient/MedicationRequest.read patient/Medication.read patient/AllergyIntolerance.read patient/Encounter.read",
+      "launch openid fhirUser patient/Patient.read patient/Condition.read patient/MedicationRequest.read patient/Medication.read patient/AllergyIntolerance.read patient/Immunization.read patient/DocumentReference.read patient/Encounter.read",
     );
     expect(begun.setCookie).toMatch(/HttpOnly; SameSite=Lax/);
 
@@ -118,6 +119,7 @@ describe.skipIf(!process.env.DATABASE_URL)("SMART launch (database + mock server
       fhirUser: `${mock.iss}/${MOCK_PRACTITIONER}`,
       stateEnc: null,
     });
+    expect(s.writeTokenEnc).toMatch(/^v1\./);
     expect(s.fetchSummary).toMatchObject({ idToken: "verified" });
     expect(s.encounterId).toBeTruthy();
     expect(s.scope).toContain("patient/Condition.read");
@@ -133,6 +135,8 @@ describe.skipIf(!process.env.DATABASE_URL)("SMART launch (database + mock server
       MedicationRequest: 12,
       Medication: 3,
       AllergyIntolerance: 6,
+      Immunization: 7,
+      DocumentReference: 16,
       Encounter: 16,
     });
     const patient = await db.patient.findUniqueOrThrow({ where: { id: s.patientId! } });

@@ -215,6 +215,12 @@ export function templateOutput(input: AiInput): AiOutput {
         text: `Allergy: ${first.display}${reactions.length ? ` (reaction: ${reactions.join("; ")})` : ""}, ${status}.`,
         source_ids: ids,
       });
+    } else if (first.list === "immunization" || first.list === "note") {
+      summary.push({
+        topic: "past_history",
+        text: `${first.list === "note" ? "Note" : "Immunization"}: ${first.display}, ${status}.`,
+        source_ids: ids,
+      });
     } else if (first.list === "medication") {
       if (!g.some((r) => r.status === "active")) continue;
       summary.push({

@@ -282,6 +282,8 @@ enum ReconcileCategory {
   PMH
   MEDICATION
   ALLERGY
+  IMMUNIZATION
+  NOTE
 }
 
 enum ReconcileMatch {
@@ -438,6 +440,8 @@ model SmartSession {
   sourceRecordId String?   @map("source_record_id") @db.Uuid
   /// Per-query counts and error classes from the launch read; no PHI.
   fetchSummary   Json?     @map("fetch_summary")
+  /// Access token sealed for write-back during this session. The PKCE state is still dropped after the launch read.
+  writeTokenEnc  String?   @map("write_token_enc")
 
   patient      Patient?      @relation(fields: [patientId], references: [id])
   sourceRecord SourceRecord? @relation(fields: [sourceRecordId], references: [id])

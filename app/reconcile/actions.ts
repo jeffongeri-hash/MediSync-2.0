@@ -5,11 +5,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { recordAudit } from "@/audit";
 import { getDb } from "@/db";
 import { DecisionError, recordDecision, runReconciliation } from "@/reconcile/run";
 import { allows, Role, RoleError } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
+import type { CapabilitySummary } from "@/smart/capability";
+import { postAcceptedWrites, writesFor } from "@/smart/commit";
+import { smartConfig } from "@/smart/config";
+import { unseal } from "@/smart/crypto";
 import { limitAction, patientAccess } from "@/smart/next";
+import { loadWriteItems } from "@/smart/writeback";
 
 async function access(patientId: string) {
   const patient = await getDb().patient.findUniqueOrThrow({
@@ -120,4 +126,72 @@ export async function decide(formData: FormData) {
   revalidatePath("/reconcile", "layout");
   const query = error ? `?error=${encodeURIComponent(error)}` : "";
   redirect(`/reconcile/${f.patientId}${query}${f.anchor ? `#${f.anchor}` : ""}`);
+}
+
+const BULK_CATEGORY = z.enum(["PROBLEM", "MEDICATION", "ALLERGY", "PMH", "IMMUNIZATION", "NOTE"]);
+
+export async function decideBulk(formData: FormData) {
+  const patientId = field(formData, "patientId");
+  const runId = field(formData, "runId");
+  const action = field(formData, "action");
+  const category = BULK_CATEGORY.safeParse(field(formData, "category"));
+  if (!patientId || !runId || (action !== "ACCEPT" && action !== "REJECT") || !category.success)
+    redirect("/reconcile");
+  const { actor } = await access(patientId);
+  const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
+  if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
+  const items = await getDb().reconciliationItem.findMany({
+    where: { runId, category: category.data, match: "NEW" },
+    select: { id: true },
+  });
+  for (const item of items)
+    await recordDecision(getDb(), { runId, target: { itemId: item.id }, action, actor, note: "bulk" });
+  revalidatePath("/reconcile", "layout");
+  redirect(`/reconcile/${patientId}`);
+}
+
+export async function commitAccepted(formData: FormData) {
+  const patientId = field(formData, "patientId");
+  const runId = field(formData, "runId");
+  if (!patientId || !runId) redirect("/reconcile");
+  const { actor, session } = await access(patientId);
+  if (!session?.iss || !session.fhirPatientId)
+    redirect(`/reconcile/${patientId}?error=${encodeURIComponent("Commit needs an EHR launch.")}`);
+  const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
+  if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
+  let token: string | null = null;
+  if (session.writeTokenEnc) {
+    try {
+      token = unseal<string>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
+    } catch {
+      token = null;
+    }
+  }
+  const capability =
+    ((session.fetchSummary ?? {}) as { capability?: CapabilitySummary | null }).capability ?? null;
+  const entries = writesFor({
+    runId,
+    items: await loadWriteItems(getDb(), runId),
+    capability,
+    fhirPatientId: session.fhirPatientId,
+    now: new Date(),
+  });
+  const result = await postAcceptedWrites({ iss: session.iss, token, entries });
+  await recordAudit(getDb(), {
+    actor,
+    action: "EXPORT",
+    patientId,
+    entityType: "ReconciliationRun",
+    entityId: runId,
+    source: "reconcile:commit",
+    details: { sent: result.sent, queued: result.queued, hasToken: token !== null },
+  });
+  const message =
+    result.sent === 0 && result.queued === 0
+      ? "Nothing accepted to send."
+      : token
+        ? `Sent ${result.sent} to the EHR. ${result.queued} stayed in the export package.`
+        : `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
+  revalidatePath("/reconcile", "layout");
+  redirect(`/reconcile/${patientId}?error=${encodeURIComponent(message)}`);
 }

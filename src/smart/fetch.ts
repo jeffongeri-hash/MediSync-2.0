@@ -71,6 +71,12 @@ export function patientQueries(
       resourceType: "AllergyIntolerance",
       url: `AllergyIntolerance?patient=${p}`,
     },
+    { label: "Immunization", resourceType: "Immunization", url: `Immunization?patient=${p}` },
+    {
+      label: "DocumentReference",
+      resourceType: "DocumentReference",
+      url: `DocumentReference?patient=${p}`,
+    },
     { label: "Encounter", resourceType: "Encounter", url: `Encounter?patient=${p}` },
   ];
 }

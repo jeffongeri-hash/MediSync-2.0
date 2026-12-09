@@ -4,8 +4,17 @@ import { getDb } from "@/db";
 import type { CapabilitySummary } from "@/smart/capability";
 import type { SmartSession } from "@/smart/session";
 import { buildWritePackage, loadWriteItems } from "@/smart/writeback";
+import { commitAccepted } from "../actions";
 
-export async function WriteBack({ session, runId }: { session: SmartSession; runId: string }) {
+export async function WriteBack({
+  session,
+  runId,
+  patientId,
+}: {
+  session: SmartSession;
+  runId: string;
+  patientId: string;
+}) {
   const capability =
     ((session.fetchSummary ?? {}) as { capability?: CapabilitySummary | null }).capability ?? null;
   const pkg = buildWritePackage({
@@ -18,7 +27,14 @@ export async function WriteBack({ session, runId }: { session: SmartSession; run
   const viaFhir = pkg.candidates.filter((c) => c.path === "fhir").length;
   return (
     <section aria-labelledby="writeback-h">
-      <h2 id="writeback-h">Write-back (dry run, not sent)</h2>
+      <h2 id="writeback-h">Write-back</h2>
+      <form action={commitAccepted}>
+        <input type="hidden" name="patientId" value={patientId} />
+        <input type="hidden" name="runId" value={runId} />
+        <button className="button" type="submit">
+          Commit accepted lines
+        </button>
+      </form>
       <p className="section-lede">
         {pkg.candidates.length === 0
           ? "No accepted or edited line would change the chart yet."

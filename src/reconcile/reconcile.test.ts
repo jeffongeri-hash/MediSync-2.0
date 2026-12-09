@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { templateResponder, type Responder } from "@/ai/responders";
 import { setLogSink } from "@/log";
 import { SYSTEM } from "@/mapping/systems";
-import { buildReconciliation, distinctFlags, type Reconciliation } from "@/reconcile/build";
+import { buildReconciliation, clinicianLabel, distinctFlags, type Reconciliation } from "@/reconcile/build";
 import { allergenProfile, drugProfile } from "@/reconcile/drugs";
 import { currentAsOf, defaultCutoff, toReconRow, type SourceRow } from "@/reconcile/rows";
 import { defaultResponder, summarizeReconciliation } from "@/reconcile/run";
@@ -153,6 +153,47 @@ describe("buildReconciliation", () => {
       current: null,
     });
     expect(r.items.map((it) => it.ordinal)).toEqual(r.items.map((_, i) => i));
+  });
+
+  it("pairs the same code on another day, and the same note text when there is no code", () => {
+    const cur = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)", {
+      onset: "2019-01-01T00:00:00Z",
+    });
+    const later = condition("CCDA", "59621000", "Essential hypertension (disorder)", {
+      onset: "2024-06-01T00:00:00Z",
+    });
+    const note = (format: SourceRow["format"], text: string): SourceRow => ({
+      id: id(),
+      resourceType: "DocumentReference",
+      format,
+      duplicateOfId: null,
+      codeSystem: null,
+      code: null,
+      resource: { resourceType: "DocumentReference", status: "current", description: text, type: { text } },
+    });
+    const curNote = note("FHIR_BUNDLE", "Progress note walking independently");
+    const incNote = note("CCDA", "Progress note walking independently");
+    const refused = {
+      id: id(),
+      resourceType: "Immunization" as const,
+      format: "CCDA" as const,
+      duplicateOfId: null,
+      codeSystem: SYSTEM.CVX,
+      code: "08",
+      resource: {
+        resourceType: "Immunization",
+        status: "not-done",
+        vaccineCode: { coding: [{ system: SYSTEM.CVX, code: "08", display: "Hep B" }] },
+        occurrenceDateTime: "2020-01-01",
+      },
+    };
+    const r = buildReconciliation([cur, later, curNote, incNote, refused], CUTOFF);
+    expect(r.items.find((it) => it.incoming?.id === later.id)?.current?.id).toBe(cur.id);
+    expect(r.items.find((it) => it.incoming?.id === incNote.id)?.match).toBe("SAME");
+    const shot = r.items.find((it) => it.incoming?.id === refused.id)!;
+    expect(shot.match).toBe("NEW");
+    expect(clinicianLabel(shot)).toBe("Discontinued");
+    expect(shot.category).toBe("IMMUNIZATION");
   });
 
   it("flags a status flip, date and dose differences, and detail only the incoming copy has", () => {
