@@ -36,6 +36,10 @@ test("upload rejects a bad file, stores a bundle, and the review queue can close
   await expect(page.getByRole("heading", { name: "Stored" })).toBeVisible();
   await expect(page.getByRole("link", { name: "e2e-chart.json" })).toBeVisible();
 
+  await page.locator("#baseUrl").fill("https://fhir.epic.com/api/FHIR/R4");
+  await page.getByRole("button", { name: "Pull $export" }).click();
+  await expect(page.getByText(/loopback FHIR base URL/)).toBeVisible();
+
   await page.goto("/review");
   await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
   const row = page.locator("tbody tr").first();

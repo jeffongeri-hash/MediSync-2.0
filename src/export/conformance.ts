@@ -130,6 +130,14 @@ export const RULES: Record<string, [Rule[], Rule[]]> = {
     [ms("authoredOn"), ms("requester"), ms("dosageInstruction"), ms("encounter")],
   ],
   "us-core-procedure": [[req("status"), req("code"), req("subject")], [ms("performed[x]")]],
+  "us-core-diagnosticreport-note": [
+    [req("status"), req("category"), req("code"), req("subject"), req("presentedForm|result")],
+    [ms("effective[x]"), ms("issued"), ms("presentedForm.contentType")],
+  ],
+  "us-core-diagnosticreport-lab": [
+    [req("status"), req("category"), req("code"), req("subject")],
+    [ms("effective[x]"), ms("issued"), ms("result"), ms("presentedForm")],
+  ],
   "us-core-documentreference": [
     [
       req("status"),

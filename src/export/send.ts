@@ -10,6 +10,7 @@ import {
   type Delivery,
   type TransferTarget,
 } from "@/export/deliver";
+import { profileLabel } from "@/export/profiles";
 import { runTransfer } from "@/export/run";
 
 /** The request cannot be acted on (unknown target, not an approvable dry run, already sent). Nothing was sent. */
@@ -45,7 +46,14 @@ export async function sendTransfer(
   if (!target) throw new SendError("unknown transfer target");
   const approved = await db.transferJob.findUnique({
     where: { id: approvedJobId },
-    select: { patientId: true, dryRun: true, status: true, bundleSha256: true, exportedAt: true },
+    select: {
+      patientId: true,
+      dryRun: true,
+      status: true,
+      bundleSha256: true,
+      exportedAt: true,
+      targetProfile: true,
+    },
   });
   if (!approved) throw new SendError("dry run not found");
   if (
@@ -56,11 +64,17 @@ export async function sendTransfer(
   )
     throw new SendError("only a successful dry run can be approved for sending");
   if (await db.transferJob.count({ where: { approvedJobId } })) throw new SendError(ALREADY_SENT);
+  if (approved.targetProfile !== profileLabel(target.profile))
+    throw new SendError(
+      "this dry run used a different output profile; run a new dry run for this EHR",
+    );
 
   const run = await runTransfer(db, {
     patientId: approved.patientId,
     actor,
     exportedAt: approved.exportedAt,
+    target: target.name,
+    targets,
   });
   try {
     await db.transferJob.update({

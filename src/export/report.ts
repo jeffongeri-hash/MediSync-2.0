@@ -59,6 +59,15 @@ export function summarize(plan: TransferPlan): { overall: TypeSummary; byType: T
   const byType = [...by.values()].sort(
     (a, b) => TYPE_ORDER.indexOf(a.type as never) - TYPE_ORDER.indexOf(b.type as never),
   );
+  for (const doc of plan.documents ?? []) {
+    const bucket = by.get(doc.resourceType) ?? blank(doc.resourceType);
+    by.set(doc.resourceType, bucket);
+    for (const s of [bucket, overall]) {
+      s.sourceLeaves++;
+      if (doc.disposition === "lost") s.lost++;
+      else s.kept++;
+    }
+  }
   for (const s of [...byType, overall]) s.completeness = completeness(s);
   return { overall, byType };
 }
@@ -138,7 +147,7 @@ export function renderFidelityReport({
 
   push(
     "# Transfer fidelity report",
-    `Patient ${code(patient.sourcePatientId)} from ${code(patient.sourceSystem)} → US Core ${US_CORE_VERSION} FHIR R4 transaction Bundle. ` +
+    `Patient ${code(patient.sourcePatientId)} from ${code(patient.sourceSystem)} → ${code(plan.targetProfile)} FHIR R4 transaction Bundle. ` +
       `${dryRun ? "**Dry run**: nothing was kept or sent." : "**Export**: the bundle was produced and stored with the job."} ` +
       `Export timestamp ${plan.exportedAt}.`,
   );
@@ -353,6 +362,27 @@ export function renderFidelityReport({
           ms.map((g) => [g.key[0]!, label(g.key[1]!), n(g.count)]),
         )
       : "None.",
+  );
+
+  const carried = plan.documents.filter((d) => d.disposition === "carried").length;
+  const converted = plan.documents.filter((d) => d.disposition === "converted").length;
+  const lostDocs = plan.documents.filter((d) => d.disposition === "lost");
+  push(
+    "## Notes and documents",
+    plan.documents.length
+      ? [
+          `${n(carried)} carried inline, ${n(converted)} converted to a Binary, ${n(lostDocs.length)} lost. Overall completeness counts each attachment once.`,
+          table(
+            ["Resource", "Content type", "Result", "Why"],
+            plan.documents.map((d) => [
+              `${d.resourceType}/${d.fhirId}`,
+              d.contentType ?? "(none)",
+              d.disposition,
+              d.reason,
+            ]),
+          ),
+        ].join("\n\n")
+      : "No notes or documents were selected.",
   );
 
   push(

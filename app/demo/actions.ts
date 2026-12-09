@@ -35,11 +35,16 @@ const field = (fd: FormData, k: string) => {
 };
 
 export async function startDryRun(formData: FormData) {
-  const { patientId } = z
-    .object({ patientId: z.uuid() })
-    .parse({ patientId: field(formData, "patientId") });
+  const { patientId, target } = z
+    .object({ patientId: z.uuid(), target: z.string().max(20).optional() })
+    .parse({ patientId: field(formData, "patientId"), target: field(formData, "target") });
   const { actor } = await provider(patientId, RULES.transferRun);
-  const r = await runTransfer(getDb(), { patientId, actor, dryRun: true });
+  const r = await runTransfer(getDb(), {
+    patientId,
+    actor,
+    dryRun: true,
+    ...(target ? { target } : {}),
+  });
   revalidatePath("/demo");
   redirect(back({ transfer: r.jobId }));
 }

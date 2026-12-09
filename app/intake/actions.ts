@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { workspaceAccess } from "@/intake/access";
+import { importBulkExport, BulkExportError } from "@/ingest/bulk-export";
 import { acceptUpload } from "@/intake/store";
 import { isUploadError, UPLOAD_FORMATS } from "@/intake/validate";
 import { RULES } from "@/security/ratelimit";
@@ -40,4 +41,23 @@ export async function uploadRecord(formData: FormData) {
   revalidatePath("/intake");
   revalidatePath("/review");
   redirect(back({ source: result.sourceRecordId, again: result.created ? "0" : "1" }));
+}
+
+export async function pullBulkExport(formData: FormData) {
+  const access = await workspaceAccess();
+  if (!access) redirect(back({ error: "launch" }));
+  if (!allows(access.role, Role.PROVIDER))
+    redirect(back({ error: "role", detail: new RoleError(Role.PROVIDER, access.role).message }));
+  const wait = await limitAction(RULES.bulkExport, access.session);
+  if (wait !== null) redirect(back({ error: "rate", retry: String(wait) }));
+  const baseUrl = formData.get("baseUrl");
+  if (typeof baseUrl !== "string" || baseUrl.trim() === "") redirect(back({ error: "bulk" }));
+  try {
+    const result = await importBulkExport(getDb(), { baseUrl: baseUrl.trim(), actor: access.actor });
+    revalidatePath("/intake");
+    redirect(back({ bulk: String(result.files) }));
+  } catch (err) {
+    if (err instanceof BulkExportError) redirect(back({ error: "bulk" }));
+    throw err;
+  }
 }

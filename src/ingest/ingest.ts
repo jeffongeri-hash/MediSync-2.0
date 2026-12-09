@@ -7,8 +7,9 @@ import { aggregateInfo, issue, type IngestIssue, type IssueSeverity } from "@/ca
 import { parseCcda } from "@/ingest/parse-ccda";
 import { parseFhirBundle, parseNdjson, type ParsedResource, type ParseResult } from "@/ingest/parse-fhir";
 import type { ReferenceIndex } from "@/ingest/references";
+import { detachPayloads, type HeldAttachment } from "@/ingest/attachments";
 import { sha256 } from "@/ingest/source-summary";
-import { rawTextAad, sealText } from "@/security/crypt";
+import { attachmentAad, rawTextAad, sealText } from "@/security/crypt";
 
 /** Bump when parser output changes in a way that matters for already-parsed sources. */
 export const PARSER_VERSION = "phase2.0";
@@ -92,6 +93,11 @@ export async function ingestSource(db: Db, input: SourceInput, actor: string): P
 
   const rawText = input.bytes.toString("utf8");
   const parsed = parseSource(input.format, rawText, input.refIndex);
+  const heldByKey = new Map<string, HeldAttachment[]>();
+  for (const item of parsed.resources) {
+    const { held } = detachPayloads(item.resource);
+    if (held.length) heldByKey.set(`${item.resource.resourceType}/${item.resource.id}`, held);
+  }
 
   await db.$transaction(
     async (tx) => {
@@ -189,6 +195,23 @@ export async function ingestSource(db: Db, input: SourceInput, actor: string): P
           sourcePath: r.sourcePath,
         })),
       });
+
+      if (heldByKey.size) {
+        const attachmentRows = rows.flatMap((r) => {
+          const held = heldByKey.get(`${r.resource.resourceType}/${r.resource.id}`) ?? [];
+          return held.map((h) => ({
+            id: randomUUID(),
+            patientId: r.patientId,
+            sourceRecordId: record.id,
+            canonicalResourceId: r.id,
+            contentType: h.contentType,
+            sha256: h.sha256,
+            byteSize: h.bytes.length,
+            bytes: sealText(h.bytes.toString("base64"), attachmentAad(h.sha256)),
+          }));
+        });
+        if (attachmentRows.length) await tx.attachment.createMany({ data: attachmentRows });
+      }
 
       const finalIssues = aggregateInfo(issues);
       const singlePatient = new Set(rows.map((r) => r.patientId)).size === 1 ? rows[0]!.patientId : null;

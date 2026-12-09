@@ -58,6 +58,9 @@ export function profileFor(resource: CanonicalResource): string | null {
       ? "us-core-condition-encounter-diagnosis"
       : "us-core-condition-problems-health-concerns";
   }
+  if (type === "DiagnosticReport") {
+    return cats.includes("LAB") ? "us-core-diagnosticreport-lab" : "us-core-diagnosticreport-note";
+  }
   if (type === "Observation") {
     const loinc = ((r.code as Concept | undefined)?.coding ?? []).find(
       (c) => c.system === SYSTEM.LOINC,
