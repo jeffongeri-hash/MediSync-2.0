@@ -207,6 +207,21 @@ const encounter: Mapper = (el, path, ctx, subject) => {
   return [{ resource, path }];
 };
 
+/** C-CDA Note Activity (4.202): the act text is the note body. */
+const noteActivity: Mapper = (el, path, ctx, subject) => {
+  const body = narrativeText(kid(el, "text"));
+  if (!body) {
+    ctx.issues.push(issue("WARNING", "unmapped_section", "Note Activity has no text", { path, resourceType: "DocumentReference" }));
+    return [];
+  }
+  const coded = cd(kid(el, "code"), ctx, `${path}/code`);
+  const coding = coded?.coding?.[0];
+  const loinc = coding?.code || "11506-3";
+  const id = begin(ctx, "DocumentReference", el, path);
+  const meta = authorOf(el, ctx, path);
+  return [noteResource(id, loinc, coding?.display || "Progress note", body, "text/plain", meta, subject, null)];
+};
+
 /** Entry templates we convert, keyed by templateId root. */
 const MAPPERS: Record<string, Mapper> = {
   [T("30")]: allergy,
@@ -220,6 +235,10 @@ const MAPPERS: Record<string, Mapper> = {
   [T("78")]: observation("social-history"),
   [T("38")]: observation("social-history"),
   [T("69")]: observation("survey"),
+  [T("13")]: procedure,
+  [T("12")]: procedure,
+  [T("132")]: problem,
+  [T("202")]: noteActivity,
 };
 const ENTRY_ELEMENTS = ["act", "observation", "organizer", "substanceAdministration", "procedure", "encounter", "supply"];
 

@@ -26,7 +26,7 @@ function notice(query: { error?: string; detail?: string; retry?: string }): str
   if (error === "launch") return "Open MediSync from your EHR to upload a record.";
   if (error === "format") return "Choose FHIR bundle, NDJSON, or C-CDA.";
   if (error === "bulk")
-    return "Bulk export needs a loopback FHIR base URL, and the export has to finish with at least one file.";
+    return "Bulk export needs a loopback FHIR base URL or an allowlisted HTTPS host, and the export has to finish with at least one file.";
   if (error === "role")
     return query.detail?.startsWith("This needs the provider role")
       ? query.detail
@@ -130,7 +130,7 @@ export default async function IntakePage({
         <form action={pullBulkExport} className="upload-form">
           <h2>Pull a Bulk Data $export</h2>
           <p className="section-lede">
-            Kick off Patient/$export on a loopback FHIR server, wait for the NDJSON files, and ingest them.
+            Kick off Patient/$export on a loopback FHIR server, or on an allowlisted HTTPS host, then ingest the NDJSON.
             A remote host is refused.
           </p>
           <label htmlFor="baseUrl">FHIR base URL</label>

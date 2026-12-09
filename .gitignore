@@ -6,6 +6,7 @@ next-env.d.ts
 coverage/
 # Transfer bundles (pnpm transfer); fidelity reports for the record go in docs/reports.
 /exports/
+/tools/*.jar
 playwright-report/
 test-results/
 src/generated/
