@@ -50,7 +50,7 @@ involved are deferred, not skipped.
 
 | # | Control | Status | Evidence |
 | --- | --- | --- | --- |
-| 23 | Rate limits, counted in Postgres per session or per hashed client IP: launch 20/min, transfer runs 10/min, transfer reads 60/min, decisions and write-back 60/min, audit export 5/min. Over the limit: 429 with `Retry-After`. | tested | `tests/db/security.test.ts` |
+| 23 | Rate limits, counted in Postgres per session or per hashed client IP: launch 20/min, uploads 10/min, transfer runs 10/min, transfer reads 60/min, decisions, review closes and write-back 60/min, audit export 5/min. Over the limit: 429 with `Retry-After`. | tested | `tests/db/security.test.ts`, `src/security/ratelimit.ts` |
 | 24 | `TRUST_PROXY=1` behind the load balancer, so per-IP limits see the client address. | deferred | Deployment setting. Without it, requests with no session share one bucket per rule. The IP is stored only as a hash. |
 | 25 | Security headers on every response: nonce-based CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (launch URLs carry `launch`, `code` and `state`), `Permissions-Policy`, `Cross-Origin-Resource-Policy`, and HSTS over HTTPS. | tested | `src/security/headers.test.ts`, `tests/e2e/a11y.spec.ts` (headers on a live response; no CSP violation on any page) |
 | 26 | Embedding: CSP `frame-ancestors` allows `'self'` plus each configured EHR (`SMART_<NAME>_FRAME_ANCESTORS`, default: the origin of its iss). `X-Frame-Options` is not sent because it cannot name allowed hosts. | tested | `src/security/headers.test.ts` |

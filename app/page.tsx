@@ -21,6 +21,12 @@ export default function Home() {
           <Link className="button" href="/demo">
             Open the intake and transfer demo
           </Link>{" "}
+          <Link className="button" href="/intake">
+            Upload an outside record
+          </Link>{" "}
+          <Link className="button" href="/review">
+            Review queue
+          </Link>{" "}
           <Link className="button" href="/reconcile">
             Reconcile outside records
           </Link>

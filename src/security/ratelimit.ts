@@ -14,6 +14,8 @@ export const RULES = {
   transferRun: { name: "transfer-run", limit: 10, windowSec: 60 },
   transferSend: { name: "transfer-send", limit: 10, windowSec: 60 },
   transferRead: { name: "transfer-read", limit: 60, windowSec: 60 },
+  ingest: { name: "ingest", limit: 10, windowSec: 60 },
+  review: { name: "review", limit: 60, windowSec: 60 },
   decide: { name: "decide", limit: 60, windowSec: 60 },
   writeback: { name: "writeback", limit: 60, windowSec: 60 },
   auditExport: { name: "audit-export", limit: 5, windowSec: 60 },
