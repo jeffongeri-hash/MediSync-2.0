@@ -30,8 +30,9 @@ export function subjectOf(
   env: Env = process.env,
 ): string {
   if (session) return `s:${session.id.slice(0, 32)}`;
-  const ip =
-    env.TRUST_PROXY === "1" ? headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+  // Vercel sets VERCEL=1 and overwrites X-Forwarded-For, so the client IP is safe to use there.
+  const trustProxy = env.TRUST_PROXY === "1" || env.VERCEL === "1";
+  const ip = trustProxy ? headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
   return ip ? `ip:${createHash("sha256").update(ip).digest("hex").slice(0, 32)}` : "ip:unknown";
 }
 

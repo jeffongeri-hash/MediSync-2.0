@@ -55,7 +55,7 @@ describe("SMART backend services", () => {
         },
       },
       bundle,
-      { fetchFn, resolve: async () => ["93.184.216.34"] },
+      { fetchFn, resolve: async () => ["93.184.216.34"], env: { NODE_ENV: "production", DEMO_MODE: "0" } },
     );
     expect(d.error).toBeNull();
     expect(auth).toBe("Bearer tok-1");

@@ -1,8 +1,11 @@
 "use server";
 // Transfer form actions for /demo (Phase 7). Plain <form> posts, as the demo provider in demo mode: a dry run, then
 // sending that dry run to a receiving EHR once the provider confirms they read its fidelity report.
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { DEMO_COOKIE } from "@/security/access";
+import { demoMode } from "@/security/roles";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { TransferTargetError } from "@/export/deliver";
@@ -13,6 +16,21 @@ import { allows, Role, RoleError } from "@/security/roles";
 import { limitAction, patientAccess } from "@/smart/next";
 
 const back = (q: Record<string, string>) => `/demo?${new URLSearchParams(q)}#transfer`;
+
+/** One-click demo sign-in. The cookie is the only credential; it is not an EHR login. */
+export async function enterDemo(formData: FormData) {
+  if (!demoMode()) redirect("/");
+  const role = formData.get("role") === "viewer" ? "viewer" : "provider";
+  const jar = await cookies();
+  jar.set(DEMO_COOKIE, role, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 8 * 60 * 60,
+    secure: process.env.VERCEL === "1",
+  });
+  redirect(role === "viewer" ? "/reconcile" : "/demo");
+}
 
 async function provider(patientId: string, rule: Rule, keep: Record<string, string> = {}) {
   const patient = await getDb().patient.findUniqueOrThrow({

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { recordAudit } from "@/audit";
 import { JOB_VIEW } from "@/export/run";
-import { accessFor, requestSession } from "@/security/access";
+import { accessFor, DEMO_COOKIE, requestSession } from "@/security/access";
 import { guarded } from "@/http";
 import { limitRequest, RULES } from "@/security/ratelimit";
 import { demoMode } from "@/security/roles";
@@ -31,7 +31,7 @@ export const GET = guarded(
     });
     if (!job) return notFound();
     const { patient, ...view } = job;
-    const access = await accessFor(db, session, patient);
+    const access = await accessFor(db, session, patient, process.env, request.cookies.get(DEMO_COOKIE)?.value);
     if (!access) return notFound();
     await recordAudit(db, {
       actor: access.actor,

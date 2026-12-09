@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { errorClass, log } from "@/log";
-import { accessFor, requestSession, type Access } from "@/security/access";
+import { accessFor, DEMO_COOKIE, requestSession, type Access } from "@/security/access";
 import { hit, limitRequest, RULES, subjectOf, type Rule } from "@/security/ratelimit";
 import { smartConfig, SmartConfigError, type LaunchKind } from "@/smart/config";
 import { beginLaunch, completeLaunch, LaunchError } from "@/smart/launch";
@@ -76,7 +76,8 @@ export async function currentSession(): Promise<SmartSession | null> {
 
 /** Who may act on a patient, and as whom (see accessFor). */
 export async function patientAccess(patient: { id: string; sourceSystem: string }): Promise<Access | null> {
-  return accessFor(getDb(), await currentSession(), patient);
+  const jar = await cookies();
+  return accessFor(getDb(), await currentSession(), patient, process.env, jar.get(DEMO_COOKIE)?.value);
 }
 
 /**

@@ -6,6 +6,7 @@ import { recordAudit, type AuditEntry } from "@/audit";
 import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
 import { authorizeUrl, completeAuthorization } from "@/smart/adapter";
+import { demoBlocksOutsideHost } from "@/security/demo";
 import { seal } from "@/smart/crypto";
 import { summarizeCapability, type CapabilitySummary } from "@/smart/capability";
 import { fetchJson, verifyIdToken, type FetchJson } from "@/smart/idtoken";
@@ -86,6 +87,7 @@ export async function beginLaunch(
       input.kind === "standalone" && input.server ? "unknown_server" : "iss_not_allowed",
     );
   const iss = server.iss;
+  if (demoBlocksOutsideHost(iss)) throw new LaunchError("iss_not_allowed");
   const launch = input.launch?.trim();
   if (input.kind === "ehr" && !launch) throw new LaunchError("missing_launch");
   if (launch && launch.length > 4096) throw new LaunchError("missing_launch");
