@@ -1,23 +1,59 @@
 # MediSync
 
-A SMART on FHIR app for Epic that transfers patient records between EHRs and reconciles outside records
-(meds, problems, allergies, PMH), with AI suggestions a provider must accept. **Synthetic data only.**
+A SMART on FHIR app that transfers patient records between EHRs and reconciles outside records
+(meds, problems, allergies, PMH). AI suggestions are optional and a provider must accept each one
+before anything is kept. **Synthetic data only** (Synthea fixtures and local mock EHRs).
 
-Status: Phases 0 to 6 are built (Phase 6: hardening). The Phase 5 gate still waits on the Epic and Oracle Health
-sandbox runs. See `docs/BUILD_PLAN.md`, and `docs/SECURITY.md` for the security checklist.
+Status: Phases 0 through 7 are in this tree. See `docs/BUILD_PLAN.md` for the gates and
+`docs/SECURITY.md` for the security checklist.
+
+| Phase | What is in the tree |
+| --- | --- |
+| 0–1 | App scaffold. Synthea ingest (FHIR Bundle, NDJSON, C-CDA) into a Zod-validated FHIR R4 model. |
+| 2 | Terminology mapping (SNOMED, RxNorm, LOINC, ICD-10) and dedupe. Unmapped codes stay in a review queue. |
+| 3 | US Core transfer bundle, dry run, and a fidelity report (`pnpm transfer`). |
+| 4 | Side-by-side reconciliation. The summary is rule-built. With `ANTHROPIC_API_KEY` set, Claude writes it; if the key is rejected or the call fails, the page shows the rule-built summary. |
+| 5 | SMART on FHIR launch (EHR and standalone, PKCE S256), verified against the in-repo mock servers. The Epic and Oracle Health sandbox runs (`docs/EPIC_SANDBOX.md`, `docs/ORACLE_SANDBOX.md`) are still outstanding. |
+| 6 | Roles, encryption at rest, audit hash chain, rate limits, CSP, and an accessibility check. |
+| 7 | A provider can approve a dry-run transfer and send that exact bundle to a loopback mock receiving EHR (`pnpm mock:ehrb`). A remote URL is refused. Reconcile write-back stays a downloaded dry run. |
+
+Still mock or synthetic: every patient is a Synthea fixture; SMART launch and transfer delivery in tests talk to `tests/mock-smart` (`pnpm mock:smart`, `pnpm mock:ehrb`); no Epic or Oracle Health sandbox run is recorded here; Claude is optional and unused unless a key is set.
 
 ## Quick start
-Needs Node 22, pnpm 10 and Postgres 16.
+
+Needs Node 22, pnpm 10, and Postgres 16.
 
 ```sh
-cp .env.example .env      # point DATABASE_URL at your Postgres
+cp .env.example .env      # set DATABASE_URL; generate DATA_KEYS if you want encryption at rest
 pnpm install
 pnpm db:deploy && pnpm db:seed
-pnpm dev                  # http://localhost:3000/demo
-pnpm test
+pnpm dev                  # http://localhost:3000/demo  (reconcile at /reconcile)
+pnpm test                 # unit + database (database tests need DATABASE_URL)
+pnpm test:e2e             # Playwright; installs browsers with `pnpm exec playwright install chromium`
+pnpm lint && pnpm typecheck
 ```
 
+`pnpm db:seed` and the web server have to share the same `DATA_KEYS`. Seed seals `source_records.raw_text` and stored transfer bundles with that key. A server started with a different key (or with the variable empty after a sealed seed) cannot open those rows: reads throw `No data key "<id>"`. Put the key in `.env` and start both commands from that file. With `DATA_KEYS` unset, development stores plaintext, which still opens. A production build refuses to store patient text without `DATA_KEYS`.
+
 More commands are in `CLAUDE.md`. Design decisions are in `docs/DECISIONS.md`, and findings are in `docs/NOTES.md`.
+
+## Environment
+
+Copy `.env.example` and fill in what you use. Empty values are fine for a local demo of the seeded patients.
+
+| Variable | Role |
+| --- | --- |
+| `DATABASE_URL` | Postgres. Local, CI, or Supabase (use the pooled URL). |
+| `DATA_KEYS`, `DATA_KEY_ID` | `id:base64` keys for AES-256-GCM at rest. Same value for seed and the server. `DATA_KEY_ID` selects the key new rows use. |
+| `DEMO_MODE` | `1` opens seeded Synthea patients without a launch. Unset: on in development, off in a production build. |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Optional Claude summary. Empty: rule-built summary, no network. A rejected key falls back to the rule-built summary. |
+| `SMART_SERVERS` and `SMART_<NAME>_*` | One public-client registration per EHR (iss, client id, optional scopes and frame ancestors). An iss outside this list is refused. |
+| `SMART_CLIENT_ID`, `SMART_ISS`, `SMART_SCOPE` | Single-server form, used when `SMART_SERVERS` is empty (the local mock). |
+| `SMART_REDIRECT_URI` | Must match the registration. Default `http://localhost:3000/smart/callback`. |
+| `SESSION_SECRET` | Seals SMART tokens. 32 or more random bytes. |
+| `SESSION_COOKIE_SAMESITE` | `none` only for an EHR that opens the app in a cross-site iframe (HTTPS). Default Lax. |
+| `TRANSFER_TARGETS`, `TRANSFER_<NAME>_URL`, `TRANSFER_<NAME>_LABEL` | Receiving EHRs. Loopback only (`pnpm mock:ehrb` on port 4020). |
+| `TRUST_PROXY` | `1` behind a load balancer that sets `X-Forwarded-For`, so per-IP rate limits see the client. |
 
 ## Prepare for EHR review
 
@@ -56,6 +92,7 @@ container (`docs/NOTES.md`). Check each one on their sites.
    For Oracle Health, start from the app registered in its code console. Both paths are unverified.
 
 ## Claude skills
+
 Project skills live in `.claude/skills/`. Claude Code loads each `<name>/SKILL.md`.
 
 - **apple-design** — `.claude/skills/apple-design/` ([emilkowalski/skills](https://github.com/emilkowalski/skills))

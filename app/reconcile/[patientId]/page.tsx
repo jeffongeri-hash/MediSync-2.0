@@ -108,6 +108,10 @@ function Summary({
   );
   const valid = run.claims.filter((c) => c.valid);
   const dropped = run.claims.filter((c) => !c.valid);
+  const fellBack = run.responder === "template" && run.aiError !== null && run.aiStatus === "ok";
+  const responderLabel = fellBack
+    ? "Rule-built summary (Claude was unavailable)"
+    : (RESPONDER_LABEL[run.responder] ?? run.responder);
   const groups = [
     ...Object.keys(TOPIC_LABEL).map((t) => ({
       label: TOPIC_LABEL[t]!,
@@ -122,13 +126,17 @@ function Summary({
     <section aria-labelledby="summary">
       <h2 id="summary">Summary</h2>
       <p className="section-lede">
-        {RESPONDER_LABEL[run.responder] ?? run.responder}
+        {responderLabel}
         {run.servedModel ? ` · ${run.servedModel}` : run.model ? ` · ${run.model}` : ""}
         {run.promptVersion ? ` · ${run.promptVersion}` : ""}. A suggestion only: every statement
         cites the records it rests on, and statements that failed the citation or condition check
         are dropped.
       </p>
-      {run.aiError ? (
+      {fellBack ? (
+        <p className="notice">
+          Claude did not answer ({run.aiError}). The rule-built summary is shown instead.
+        </p>
+      ) : run.aiError ? (
         <p className="notice">The summary could not be produced ({run.aiError}).</p>
       ) : null}
       {groups.map((g) => (
@@ -147,22 +155,22 @@ function Summary({
                 </p>
                 <Decision d={c.decision} />
                 {canDecide ? (
-                <form action={decide} className="decide">
-                  <Hidden
-                    values={{
-                      patientId,
-                      runId: run.id,
-                      claimId: c.id,
-                      anchor: `claim-${c.ordinal}`,
-                    }}
-                  />
-                  <button name="action" value="ACCEPT">
-                    Accept
-                  </button>
-                  <button name="action" value="REJECT">
-                    Reject
-                  </button>
-                </form>
+                  <form action={decide} className="decide">
+                    <Hidden
+                      values={{
+                        patientId,
+                        runId: run.id,
+                        claimId: c.id,
+                        anchor: `claim-${c.ordinal}`,
+                      }}
+                    />
+                    <button name="action" value="ACCEPT">
+                      Accept
+                    </button>
+                    <button name="action" value="REJECT">
+                      Reject
+                    </button>
+                  </form>
                 ) : null}
               </li>
             ))}
@@ -237,25 +245,28 @@ function CategoryTable({
                 <td>
                   <Decision d={it.decision} />
                   {canDecide ? (
-                  <form action={decide} className="decide">
-                    <Hidden
-                      values={{
-                        patientId,
-                        runId: run.id,
-                        itemId: it.id,
-                        anchor: `item-${it.ordinal}`,
-                      }}
-                    />
-                    <button name="action" value="ACCEPT">
-                      Accept
-                    </button>
-                    <button name="action" value="REJECT">
-                      Reject
-                    </button>
-                    <Link className="button-quiet" href={`/reconcile/${patientId}/items/${it.id}`}>
-                      Edit
-                    </Link>
-                  </form>
+                    <form action={decide} className="decide">
+                      <Hidden
+                        values={{
+                          patientId,
+                          runId: run.id,
+                          itemId: it.id,
+                          anchor: `item-${it.ordinal}`,
+                        }}
+                      />
+                      <button name="action" value="ACCEPT">
+                        Accept
+                      </button>
+                      <button name="action" value="REJECT">
+                        Reject
+                      </button>
+                      <Link
+                        className="button-quiet"
+                        href={`/reconcile/${patientId}/items/${it.id}`}
+                      >
+                        Edit
+                      </Link>
+                    </form>
                   ) : null}
                 </td>
               </tr>
@@ -319,13 +330,18 @@ export default async function ReconcilePage({
           </p>
         ) : null}
         {canDecide ? (
-        <form action={startRun}>
-          <input type="hidden" name="patientId" value={patientId} />
-          <button className="button" type="submit">
-            {run ? "Run reconciliation again" : "Run reconciliation"}
-          </button>
-        </form>
-        ) : (<p className="fine">You can read this reconciliation. Running it and recording decisions needs the provider role.</p>)}
+          <form action={startRun}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <button className="button" type="submit">
+              {run ? "Run reconciliation again" : "Run reconciliation"}
+            </button>
+          </form>
+        ) : (
+          <p className="fine">
+            You can read this reconciliation. Running it and recording decisions needs the provider
+            role.
+          </p>
+        )}
       </header>
       {error ? <p className="notice">{error}</p> : null}
       {run ? (

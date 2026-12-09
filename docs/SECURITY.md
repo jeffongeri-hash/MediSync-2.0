@@ -71,7 +71,7 @@ involved are deferred, not skipped.
 | # | Control | Status | Evidence |
 | --- | --- | --- | --- |
 | 33 | AI output is a suggestion. Every claim cites a source row the model was sent; nothing reaches the chart without a provider's accept. | tested | `src/ai/eval.test.ts`, `src/ai/ai.test.ts` |
-| 34 | Records go to Anthropic only with `ANTHROPIC_API_KEY` set, and each send is an EXPORT audit row. | tested | `tests/db/reconcile.test.ts` (EXPORT row for a model run, none for the rule-built summary) |
+| 34 | Records go to Anthropic only with `ANTHROPIC_API_KEY` set, and each send is an EXPORT audit row. A rejected or failed call still writes that row, and the page shows the rule-built summary. | tested | `tests/db/reconcile.test.ts` (EXPORT row for a model run, including a failed call that falls back to the template; none for a template-only run) |
 | 35 | A BAA with Anthropic before any real PHI is sent. | deferred | Compliance step for real data. |
 
 ## Accessibility
@@ -84,7 +84,7 @@ involved are deferred, not skipped.
 
 | # | Control | Status | Evidence |
 | --- | --- | --- | --- |
-| 37 | `pnpm audit --prod` reports 3 advisories, all in the Prisma CLI's dependencies: `deepmerge-ts` < 8 (high) and `mysql2` < 3.23.1 (high, moderate). | deferred | Neither runs on the app's request path: `mysql2` serves MySQL connections (MediSync uses Postgres), and `deepmerge-ts` merges Prisma's own config. Take the fix with the next Prisma release; forcing the overrides risks breaking the CLI. |
+| 37 | `pnpm audit --prod` (2026-12-09) reports no known vulnerabilities. | done | Next 16.4.6, Zod 4.6.7, fast-xml-parser 5.12.1, Prisma 7.10.1. pnpm overrides pin the Prisma CLI's `cross-spawn` 7.1.2, `fast-uri` 3.1.9, and `effect` 3.22.6. A full `pnpm audit` (dev included) still reports 2 moderate `minimatch` issues under `eslint-config-next`; they are the lint toolchain only, and minimatch 11 is a major the plugin does not declare. |
 | 38 | HIPAA risk assessment, BAAs with every vendor that touches PHI, SOC 2. | deferred | Not started; no real PHI is in scope (BUILD_PLAN reality checks). |
 | 39 | Epic and Oracle Health security reviews, and an external penetration test. | deferred | They need the Phase 5 sandbox runs first. See "Prepare for EHR review" in the README. |
 | 40 | Backups, restore drills and disaster recovery. | deferred | Supabase-managed. Set them up with the production project. |

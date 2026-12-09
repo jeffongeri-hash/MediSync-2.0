@@ -92,6 +92,8 @@ test("error page: a form action that fails on the server", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "This page could not be loaded" }),
   ).toBeVisible();
-  await expect(page.getByText(/ZodError|invalid|uuid/i)).toHaveCount(0);
+  // The application error view is `main`. Next.js dev mode also mounts an issues overlay that
+  // repeats the thrown error; `next start` (CI) does not. The view itself must stay free of it.
+  await expect(page.locator("main").getByText(/ZodError|invalid|uuid/i)).toHaveCount(0);
   await audit(page, "error.tsx");
 });

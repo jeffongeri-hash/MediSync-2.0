@@ -128,3 +128,16 @@ build container's network policy. Re-check when those hosts are reachable, and n
 - Unverified, pending the sandbox runs: which hosts serve Epic's and Oracle Health's id_token issuer and JWKS (Phase 6
   trusts the FHIR server's and the token endpoint's origins), whether either sandbox frames the app (and from which
   origin; Oracle's code console is from memory `https://code-console.cerner.com`), and whether `fhirUser` is absolute.
+
+## Dependency and CI cleanup (2026-12-09)
+- `pnpm audit --prod` before this pass: 24 advisories (3 critical, 7 high, 11 moderate, 3 low). After Next 16.4.6,
+  Zod 4.6.7, fast-xml-parser 5.12.1, Prisma 7.10.1, and the pnpm overrides in package.json, prod reports none.
+  This supersedes the 2026-10-15 count above. A full `pnpm audit` still reports 2 moderate `minimatch` issues under
+  `eslint-config-next` (the lint toolchain only).
+- Next 16.5.1 is the current latest minor. This tree stays on 16.4.6, the latest 16.4 patch, which includes the
+  16.4.1 RCE fixes and the 16.4.5 fixes.
+- CI run 45722652839 failed in `playwright install --with-deps`: Playwright 1.56.1 has no chromium build for
+  `ubuntu26.04-x64` (`ubuntu-latest` that day). `@playwright/test` 1.65.2 lists that host in its dependency map.
+- `claude/new-session-gkirre` (d27bbb8), phase 5 (f40cda5) and phase 6 (bec4852) are linear ancestors of
+  `claude/phase-7-trial`. `origin/cursor/add-claude-skills-d700` (5d9e4df) is not; that skills commit was merged
+  into phase 6 (df38a34).
