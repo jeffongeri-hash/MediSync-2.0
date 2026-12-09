@@ -22,7 +22,10 @@ describe("encryption at rest", () => {
   it("refuses a value moved to another row, tampered, or opened without its key", () => {
     const sealed = sealText(TEXT, "row:1", envA);
     expect(() => openText(sealed, "row:2", envA)).toThrow();
-    const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A") + sealed.slice(-1);
+    // Flip a ciphertext character. The old swap looked at the last character and could write the same byte back.
+    const at = sealed.length - 2;
+    const flipped = sealed.slice(0, at) + (sealed[at] === "A" ? "B" : "A") + sealed.slice(at + 1);
+    expect(flipped).not.toBe(sealed);
     expect(() => openText(flipped, "row:1", envA)).toThrow();
     expect(() => openText(sealed, "row:1", { DATA_KEYS: `b:${B}` })).toThrow(/No data key "a"/);
     expect(() => openText(sealed, "row:1", {})).toThrow(/No data key/);
