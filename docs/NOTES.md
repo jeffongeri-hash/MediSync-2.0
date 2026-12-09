@@ -141,3 +141,12 @@ build container's network policy. Re-check when those hosts are reachable, and n
 - `claude/new-session-gkirre` (d27bbb8), phase 5 (f40cda5) and phase 6 (bec4852) are linear ancestors of
   `claude/phase-7-trial`. `origin/cursor/add-claude-skills-d700` (5d9e4df) is not; that skills commit was merged
   into phase 6 (df38a34).
+
+## Transfer usability, first slice (2026-12-09)
+- Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
+  (open mapping issues; provider resolve or ignore). Uploads are rate-limited and audited. Remote transfer targets
+  stay refused.
+- Deferred: a Bulk Data `$export` client; replacing the fixture-built terminology tables (the ICD-10-CM crosswalk
+  covers about 56% of seeded SNOMED CT conditions; NLM's official map needs a UMLS license, so it is not vendored);
+  the official HL7 FHIR validator (Java; hl7.org was blocked from the build container); C-CDA templates beyond the
+  Synthea sections (unknown templates stay `unmapped_section`); an allowlisted remote receiving-EHR path.

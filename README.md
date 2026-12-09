@@ -17,7 +17,7 @@ Status: Phases 0 through 7 are in this tree. See `docs/BUILD_PLAN.md` for the ga
 | 6 | Roles, encryption at rest, audit hash chain, rate limits, CSP, and an accessibility check. |
 | 7 | A provider can approve a dry-run transfer and send that exact bundle to a loopback mock receiving EHR (`pnpm mock:ehrb`). A remote URL is refused. Reconcile write-back stays a downloaded dry run. |
 
-Still mock or synthetic: every patient is a Synthea fixture; SMART launch and transfer delivery in tests talk to `tests/mock-smart` (`pnpm mock:smart`, `pnpm mock:ehrb`); no Epic or Oracle Health sandbox run is recorded here; Claude is optional and unused unless a key is set.
+Still mock or synthetic: every seeded patient is a Synthea fixture; SMART launch and transfer delivery in tests talk to `tests/mock-smart` (`pnpm mock:smart`, `pnpm mock:ehrb`); no Epic or Oracle Health sandbox run is recorded here; Claude is optional and unused unless a key is set. `/intake` accepts a FHIR bundle, NDJSON, or C-CDA file (synthetic only). `/review` is the mapping review queue. A receiving EHR still has to be a loopback address.
 
 ## Quick start
 
@@ -27,7 +27,7 @@ Needs Node 22, pnpm 10, and Postgres 16.
 cp .env.example .env      # set DATABASE_URL; generate DATA_KEYS if you want encryption at rest
 pnpm install
 pnpm db:deploy && pnpm db:seed
-pnpm dev                  # http://localhost:3000/demo  (reconcile at /reconcile)
+pnpm dev                  # http://localhost:3000/demo  (upload at /intake, review at /review, reconcile at /reconcile)
 pnpm test                 # unit + database (database tests need DATABASE_URL)
 pnpm test:e2e             # Playwright; installs browsers with `pnpm exec playwright install chromium`
 pnpm lint && pnpm typecheck

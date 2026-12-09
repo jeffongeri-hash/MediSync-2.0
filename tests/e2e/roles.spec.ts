@@ -36,6 +36,10 @@ test("a viewer reads a launch, sees no write controls, and the server refuses a 
     await page.goto("/smart");
     await expect(page.getByRole("button", { name: "Start reconciliation" })).toHaveCount(0);
     await expect(banner).toContainText("viewer");
+    await page.goto("/review");
+    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+    await expect(page.getByText(/needs the provider role/)).toBeVisible();
   } finally {
     roles("revoke", ACTOR);
   }

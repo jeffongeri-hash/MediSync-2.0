@@ -43,6 +43,10 @@ test("start page, intake demo, reconcile list and 404", async ({ page }) => {
   await audit(page, "/demo");
   await page.goto("/reconcile");
   await audit(page, "/reconcile");
+  await page.goto("/intake");
+  await audit(page, "/intake");
+  await page.goto("/review");
+  await audit(page, "/review");
   const missing = await page.goto("/no-such-page");
   expect(missing?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
