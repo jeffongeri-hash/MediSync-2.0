@@ -38,7 +38,7 @@ pnpm lint && pnpm typecheck
 
 `pnpm db:seed` and the web server have to share the same `DATA_KEYS`. Seed seals `source_records.raw_text` and stored transfer bundles with that key. A server started with a different key (or with the variable empty after a sealed seed) cannot open those rows: reads throw `No data key "<id>"`. Put the key in `.env` and start both commands from that file. With `DATA_KEYS` unset, development stores plaintext, which still opens. A production build refuses to store patient text without `DATA_KEYS`.
 
-More commands are in `CLAUDE.md`. Design decisions are in `docs/DECISIONS.md`, and findings are in `docs/NOTES.md`.
+More commands are in `CLAUDE.md`. Design decisions are in `docs/DECISIONS.md`, and findings are in `docs/NOTES.md`. A public synthetic demo on Vercel is described in `docs/DEPLOY.md`.
 
 ## Environment
 

@@ -82,6 +82,16 @@ describe("transfer targets", () => {
 });
 
 describe("postTransaction", () => {
+  it("refuses an outside host while demo mode is on", async () => {
+    const d = await postTransaction(
+      { ...target, url: "https://fhir.epic.com/api/FHIR/R4", remote: true },
+      bundle,
+      { env: { NODE_ENV: "production", DEMO_MODE: "1" } },
+    );
+    expect(d.error).toMatch(/outside hosts/);
+    expect(d.httpStatus).toBeNull();
+  });
+
   it("counts what the target created and keeps the Patient id it assigned", async () => {
     const d = await postTransaction(target, bundle, {
       fetchFn: answer(200, created("Patient/rx-1/_history/1", "Condition/rx-2/_history/1")),

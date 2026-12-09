@@ -5,6 +5,8 @@
 import { z } from "zod";
 import { clientCredentialsToken, type TargetAuth } from "@/export/oauth";
 import { isOutputProfile, type OutputProfile } from "@/export/profiles";
+import { demoBlocksOutsideHost } from "@/security/demo";
+import { demoMode } from "@/security/roles";
 import { checkUrl, isLoopbackHost, NetError, safeFetch, type ResolveFn } from "@/security/net";
 
 /** A receiving EHR: TRANSFER_TARGETS name, a label for the UI, and its FHIR base URL (no trailing slash). */
@@ -104,6 +106,7 @@ export function transferTargets(
 
 /** Hosts a remote bulk pull may use: every TRANSFER_* target with REMOTE=1. */
 export function remoteAllowHosts(env: Record<string, string | undefined> = process.env): string[] {
+  if (demoMode(env)) return [];
   return transferTargets(env).flatMap((t) => {
     if (!t.remote) return [];
     const hosts = [new URL(t.url).hostname];
@@ -154,10 +157,15 @@ export async function postTransaction(
     fetchFn = fetch,
     timeoutMs = 30_000,
     resolve,
-  }: { fetchFn?: typeof fetch; timeoutMs?: number; resolve?: ResolveFn } = {},
+    env = process.env,
+  }: { fetchFn?: typeof fetch; timeoutMs?: number; resolve?: ResolveFn; env?: Record<string, string | undefined> } = {},
 ): Promise<Delivery> {
   const sent = (JSON.parse(bundleText) as { entry: unknown[] }).entry.length;
   const out: Delivery = { httpStatus: null, created: {}, targetPatientId: null, error: null };
+  if (demoBlocksOutsideHost(target.url, env)) {
+    out.error = "demo mode does not send to outside hosts";
+    return out;
+  }
   const allowHosts = allowHostsOf(target);
   let res: Response;
   try {

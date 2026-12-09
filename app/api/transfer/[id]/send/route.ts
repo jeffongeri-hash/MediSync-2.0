@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { TransferTargetError } from "@/export/deliver";
 import { JOB_VIEW } from "@/export/run";
 import { SendError, sendTransfer } from "@/export/send";
-import { accessFor, requestSession } from "@/security/access";
+import { accessFor, DEMO_COOKIE, requestSession } from "@/security/access";
 import { guarded } from "@/http";
 import { limitRequest, RULES } from "@/security/ratelimit";
 import { allows, demoMode, Role } from "@/security/roles";
@@ -36,7 +36,7 @@ export const POST = guarded(
       select: { patient: { select: { id: true, sourceSystem: true } } },
     });
     if (!job) return notFound();
-    const access = await accessFor(db, session, job.patient);
+    const access = await accessFor(db, session, job.patient, process.env, request.cookies.get(DEMO_COOKIE)?.value);
     if (!access) return notFound();
     if (!allows(access.role, Role.PROVIDER))
       return Response.json({ error: "needs the provider role" }, { status: 403 });

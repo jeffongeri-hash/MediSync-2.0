@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { enterDemo } from "./demo/actions";
 import { demoMode } from "@/security/roles";
 
 // Reads DEMO_MODE per request, not at build time.
@@ -17,20 +18,30 @@ export default function Home() {
         </p>
       </header>
       {demoMode() ? (
-        <p>
-          <Link className="button" href="/demo">
-            Open the intake and transfer demo
-          </Link>{" "}
-          <Link className="button" href="/intake">
-            Upload an outside record
-          </Link>{" "}
-          <Link className="button" href="/review">
-            Review queue
-          </Link>{" "}
-          <Link className="button" href="/reconcile">
-            Reconcile outside records
-          </Link>
-        </p>
+        <>
+          <form action={enterDemo} className="decide">
+            <button className="button" name="role" value="provider" type="submit">
+              Sign in as demo provider
+            </button>{" "}
+            <button className="button" name="role" value="viewer" type="submit">
+              Sign in as demo viewer
+            </button>
+          </form>
+          <p>
+            <Link className="button" href="/demo">
+              Open the intake and transfer demo
+            </Link>{" "}
+            <Link className="button" href="/intake">
+              Upload an outside record
+            </Link>{" "}
+            <Link className="button" href="/review">
+              Review queue
+            </Link>{" "}
+            <Link className="button" href="/reconcile">
+              Reconcile outside records
+            </Link>
+          </p>
+        </>
       ) : (
         <p>
           Open MediSync from a patient&apos;s chart in your EHR. The launch signs you in and opens

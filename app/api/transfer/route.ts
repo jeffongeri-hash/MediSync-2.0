@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { JOB_VIEW, PatientNotFoundError, resolvePatient, runTransfer } from "@/export/run";
-import { accessFor, requestSession } from "@/security/access";
+import { accessFor, DEMO_COOKIE, requestSession } from "@/security/access";
 import { guarded } from "@/http";
 import { limitRequest, RULES } from "@/security/ratelimit";
 import { allows, demoMode, Role } from "@/security/roles";
@@ -37,7 +37,7 @@ export const POST = guarded("POST /api/transfer", async (request: NextRequest) =
       where: { id: patientId },
       select: { id: true, sourceSystem: true },
     });
-    const access = await accessFor(db, session, patient);
+    const access = await accessFor(db, session, patient, process.env, request.cookies.get(DEMO_COOKIE)?.value);
     if (!access) throw new PatientNotFoundError(parsed.data.patient);
     if (!allows(access.role, Role.PROVIDER))
       return Response.json({ error: "needs the provider role" }, { status: 403 });
