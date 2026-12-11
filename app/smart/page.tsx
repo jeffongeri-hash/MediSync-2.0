@@ -23,6 +23,14 @@ const ERRORS: Record<string, string> = {
 };
 
 const when = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+function queryResult(q: QueryOutcome): string {
+  if (q.ok) return "ok";
+  if (q.error === "page_limit") return "capped (page_limit)";
+  if (q.error === "time_budget") return "stopped (time_budget)";
+  if (q.error === "timeout") return "timed out";
+  return `failed (${q.error ?? "error"})`;
+}
 function NotLaunched() {
   // Settings are optional for the rest of the app; without them there is nothing to launch.
   let servers: SmartServer[] = [];
@@ -162,7 +170,7 @@ export default async function SmartPage({
                       <th scope="row" className="mono">
                         {q.label}
                       </th>
-                      <td>{q.ok ? "ok" : `failed (${q.error ?? "error"})`}</td>
+                      <td>{queryResult(q)}</td>
                       <td className="num">{q.count}</td>
                       <td className="num">{q.pages}</td>
                     </tr>

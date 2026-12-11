@@ -82,9 +82,10 @@ container (`docs/NOTES.md`). Check each one on their sites.
 2. Collect the registration facts a reviewer asks for:
    - Launch URL `https://<host>/smart/launch` and redirect URI `https://<host>/smart/callback`. MediSync is a public
      client and requires PKCE S256.
-   - Scopes: `launch` (or `launch/patient`), `openid fhirUser`, and `patient/<Type>.read` for Patient, Condition,
-     MedicationRequest, Medication, AllergyIntolerance and Encounter. MediSync asks for no write scope and no
-     `offline_access`.
+   - Scopes: `launch` (or `launch/patient`), `openid fhirUser`, and `patient/<Type>.read` for the types MediSync
+     reads. Epic and the SMART Health IT sandbox use those. An Oracle Health SMART v2 provider app grants
+     `user/<Type>.crus` instead; the `oracle-secure` and `oracle-open` presets request that set, and
+     `SMART_ORACLE_SCOPE` replaces it (`docs/SANDBOX.md`). MediSync asks for no `offline_access`.
    - Data handling: the chart read at launch is stored as received (encrypted) with a canonical copy, every read and
      write is audited, and nothing is written to the EHR. Write-back is a dry run that a provider downloads.
 3. Set the production settings. `.env.example` explains each one.

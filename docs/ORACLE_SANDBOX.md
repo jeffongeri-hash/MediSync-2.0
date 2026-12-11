@@ -68,7 +68,7 @@ Same error table as docs/EPIC_SANDBOX.md. Oracle-specific things to check first 
 | Symptom | Likely cause and fix |
 | --- | --- |
 | iss not on the allowlist | the console's iss differs from `SMART_ORACLE_ISS` (tenant id, `/r4` path); copy it exactly |
-| declined the request (`invalid_scope`) | a default scope is not granted to the registration, e.g. `patient/Medication.read`; set `SMART_ORACLE_SCOPE` to the granted read scopes (or `user/<Type>.read` for provider apps) |
+| declined the request (`invalid_scope`), or Patient returns 403 after a token that only has `fhirUser launch openid` | a SMART v2 Provider app grants `user/<Type>.crus`, not `patient/<Type>.read`. Use the `oracle-secure` or `oracle-open` preset, or set `SMART_ORACLE_SCOPE` to the user scopes the console granted (see docs/SANDBOX.md) |
 | could not read the SMART configuration | `.well-known/smart-configuration` unreachable, or S256 not advertised (PKCE is required) |
 | a query shows failed in the Read table | that search needs a parameter or type Oracle does not support; the rest of the record still loads |
 | User: not verified (id_token: …), Role: viewer | the id_token failed the Phase 6 check and the launch is read-only. Its issuer and JWKS must be on the FHIR server's host or the token endpoint's (authorization.cerner.com); send the reason back |

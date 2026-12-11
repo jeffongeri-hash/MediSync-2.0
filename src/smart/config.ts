@@ -56,11 +56,13 @@ const SERVER_NAME = /^[a-z][a-z0-9-]{0,19}$/;
 export const serverVar = (
   name: string,
   field: "ISS" | "CLIENT_ID" | "SCOPE" | "FRAME_ANCESTORS" | "PRESET",
-) =>
-  `SMART_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
+) => `SMART_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
 
-const scopes = (v: string | undefined) =>
-  v?.trim() ? v.trim().split(/\s+/).join(" ") : DEFAULT_READ_SCOPES;
+/** SMART_<NAME>_SCOPE when set, else the preset's scopes, else SMART v1 patient/<Type>.read. */
+const scopesFor = (explicit: string | undefined, presetScopes: string | undefined) => {
+  const raw = explicit?.trim() ? explicit : presetScopes;
+  return raw?.trim() ? raw.trim().split(/\s+/).join(" ") : DEFAULT_READ_SCOPES;
+};
 
 const fail = (names: string[]): never => {
   throw new SmartConfigError(names);
@@ -97,12 +99,13 @@ export function smartServers(env: Record<string, string | undefined> = process.e
       if (!clientId) missing.push(serverVar(name, "CLIENT_ID"));
       const presetId = blank(env[serverVar(name, "PRESET")]);
       const preset = sandboxPreset(presetId);
-      if (presetId && !preset) missing.push(`${serverVar(name, "PRESET")} (epic, oracle-secure, oracle-open, smart)`);
+      if (presetId && !preset)
+        missing.push(`${serverVar(name, "PRESET")} (epic, oracle-secure, oracle-open, smart)`);
       return {
         name,
         iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")]) ?? preset?.iss),
         clientId: clientId ?? "",
-        readScopes: scopes(env[serverVar(name, "SCOPE")]),
+        readScopes: scopesFor(env[serverVar(name, "SCOPE")], preset?.readScopes),
       };
     });
   } else {
@@ -117,7 +120,7 @@ export function smartServers(env: Record<string, string | undefined> = process.e
       name: i === 0 ? "default" : `default-${i + 1}`,
       iss: iss("SMART_ISS", v),
       clientId: clientId ?? "",
-      readScopes: scopes(env.SMART_SCOPE),
+      readScopes: scopesFor(env.SMART_SCOPE, undefined),
     }));
   }
   if (missing.length) fail(missing);

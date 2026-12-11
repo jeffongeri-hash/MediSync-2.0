@@ -56,10 +56,18 @@ EHR launch: from the app page on fhir.epic.com, launch `http://localhost:3000/sm
 
 ## 3. Oracle Health (Cerner)
 
-1. Open the Oracle Health code console (code-console.cerner.com). Create a provider app, FHIR R4, SMART.
+1. Open the Oracle Health code console (code-console.cerner.com). Create a provider app, FHIR R4, SMART v2.
 2. Public client, PKCE. Redirect URI `http://localhost:3000/smart/callback`. Launch URI `http://localhost:3000/smart/launch`.
-3. Grant read on Patient, Condition, MedicationRequest, Medication, AllergyIntolerance, Encounter, Immunization, DocumentReference. Add write only if you will commit.
+3. Grant the User product APIs (`user/<Type>.crus`) for Patient, Condition, MedicationRequest, AllergyIntolerance, Encounter, Immunization, and DocumentReference. Add Medication if the chart should resolve `Medication/{id}`. A newer Provider app does not grant SMART v1 `patient/*.read`. With those scopes Oracle returns only `fhirUser launch openid`, and Patient then fails with 403.
 4. Copy the client id and the FHIR base the console shows.
+
+The `oracle-secure` and `oracle-open` presets request this scope when `SMART_ORACLE_SCOPE` is empty. Set `SMART_ORACLE_SCOPE` to replace it (the value must match the registration):
+
+```
+SMART_ORACLE_SCOPE="user/Patient.crus user/Condition.crus user/MedicationRequest.crus user/AllergyIntolerance.crus user/Encounter.crus user/Immunization.crus user/DocumentReference.crus"
+```
+
+Add `user/Medication.crus` to that list when the registration includes Medication.
 
 Secure sandbox (login):
 
@@ -79,7 +87,7 @@ Patients come from the console's test-patient picker. The open endpoint is `fhir
 
 ## 4. What you should see
 
-The launch banner names the server, user, and patient. Start reconciliation, pick a Synthea outside record, accept or reject lines, then Commit. Writes the sandbox CapabilityStatement declares are POSTed with the access token. A 401 refreshes once when the token response included a refresh token. Anything else stays in the export package. The page says how many were sent and how many were queued.
+The launch banner names the server, user, and patient. The chart read is capped so `/smart/callback` returns in about 20 seconds: a few searches at a time, 4 pages per search, 25 medication lookups, 8 seconds per request, and one fast retry on HTTP 504. A query that hits a cap or times out is marked in the Read at launch table (`capped (page_limit)`, `stopped (time_budget)`, or `timed out`) and the resources that arrived are still shown. Start reconciliation, pick a Synthea outside record, accept or reject lines, then Commit. Writes the sandbox CapabilityStatement declares are POSTed with the access token. A 401 refreshes once when the token response included a refresh token. Anything else stays in the export package. The page says how many were sent and how many were queued.
 
 ## 5. CI
 

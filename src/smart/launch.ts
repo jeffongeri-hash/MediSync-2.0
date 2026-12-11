@@ -7,7 +7,7 @@ import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
 import { authorizeUrl, completeAuthorization } from "@/smart/adapter";
 import { demoBlocksOutsideHost } from "@/security/demo";
-import { withFhirRetry } from "@/smart/retry";
+import { withFhirRetry, withTimeout } from "@/smart/retry";
 import { seal } from "@/smart/crypto";
 import { summarizeCapability, type CapabilitySummary } from "@/smart/capability";
 import { fetchJson, verifyIdToken, type FetchJson } from "@/smart/idtoken";
@@ -21,6 +21,7 @@ import {
   type SmartConfig,
 } from "@/smart/config";
 import {
+  chartReadLimits,
   isFhirId,
   readPatientRecord,
   RecordReadError,
@@ -51,7 +52,8 @@ export const LAUNCH_ERRORS: Record<string, string> = {
   server_not_smart: "The server did not advertise an authorization endpoint.",
   no_session: "No launch in progress in this browser. Launch again.",
   rate_limited: "Too many requests from this browser. Wait a minute, then try again.",
-  forbidden: "Your role can view this launch but not start a reconciliation or download a write-back. Ask an administrator for the provider role.",
+  forbidden:
+    "Your role can view this launch but not start a reconciliation or download a write-back. Ask an administrator for the provider role.",
   denied: "The authorization server declined the request.",
   state_mismatch: "The authorization response does not belong to this launch. Launch again.",
   token_failed: "The code could not be exchanged for an access token.",
@@ -176,11 +178,18 @@ export async function completeLaunch(
   const actor = actorOf({ fhirUser });
   const sourceSystem = sourceSystemFor(session.iss);
 
+  const limits = chartReadLimits();
+  // Each attempt dies at the request timeout. A 504 is retried once, quickly; an abort is not retried.
   const get: FhirGet = (u) =>
-    withFhirRetry(() => client.request({ url: u, headers: { accept: "application/fhir+json" } }));
+    withFhirRetry(() =>
+      withTimeout(
+        Promise.resolve(client.request({ url: u, headers: { accept: "application/fhir+json" } })),
+        limits.requestTimeoutMs,
+      ),
+    );
   let record: Awaited<ReturnType<typeof readPatientRecord>>;
   try {
-    record = await readPatientRecord(get, session.iss, fhirPatientId);
+    record = await readPatientRecord(get, session.iss, fhirPatientId, limits);
   } catch (e) {
     const queries = e instanceof RecordReadError ? e.queries : [];
     await db.smartSession.update({

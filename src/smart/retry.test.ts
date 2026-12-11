@@ -8,7 +8,8 @@ describe("FHIR retry", () => {
     const value = await withFhirRetry(
       async () => {
         n++;
-        if (n === 1) throw Object.assign(new Error("slow"), { status: 429, headers: { get: () => "0" } });
+        if (n === 1)
+          throw Object.assign(new Error("slow"), { status: 429, headers: { get: () => "0" } });
         if (n === 2) throw Object.assign(new Error("down"), { status: 503 });
         return "ok";
       },
@@ -17,6 +18,37 @@ describe("FHIR retry", () => {
     expect(value).toBe("ok");
     expect(n).toBe(3);
     expect(waits.length).toBe(2);
+  });
+
+  it("retries a 504 once, quickly, and does not retry an abort", async () => {
+    const waits: number[] = [];
+    let n = 0;
+    await expect(
+      withFhirRetry(
+        async () => {
+          n++;
+          throw Object.assign(new Error("gateway"), { status: 504 });
+        },
+        { pause: async (ms) => void waits.push(ms) },
+      ),
+    ).rejects.toThrow(/gateway/);
+    expect(n).toBe(2);
+    expect(waits).toEqual([100]);
+
+    let aborts = 0;
+    await expect(
+      withFhirRetry(
+        async () => {
+          aborts++;
+          const err = new Error("aborted");
+          err.name = "AbortError";
+          throw err;
+        },
+        { pause: async (ms) => void waits.push(ms) },
+      ),
+    ).rejects.toThrow(/aborted/);
+    expect(aborts).toBe(1);
+    expect(waits).toEqual([100]);
   });
 
   it("does not retry a 400", async () => {
