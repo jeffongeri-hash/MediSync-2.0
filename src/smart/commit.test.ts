@@ -53,6 +53,29 @@ describe("commit accepted lines", () => {
     });
   });
 
+  it("prefers a specific OperationOutcome diagnostic over Invalid request and keeps the field path", async () => {
+    const fetchFn = (async () =>
+      new Response(
+        JSON.stringify({
+          resourceType: "OperationOutcome",
+          issue: [
+            {
+              severity: "error",
+              code: "invalid",
+              details: { text: "Invalid request" },
+              diagnostics: "note.authorReference is not allowed on update",
+              expression: ["AllergyIntolerance.note[0].authorReference"],
+            },
+          ],
+        }),
+        { status: 400, headers: { "content-type": "application/fhir+json" } },
+      )) as unknown as typeof fetch;
+    const result = await postAcceptedWrites({ iss, token: "tok", entries: [entry], fetchFn, resolve });
+    expect(result.results[0]?.error).toBe(
+      "note.authorReference is not allowed on update — AllergyIntolerance.note[0].authorReference",
+    );
+  });
+
   it("sends If-Match on PUT and keeps the target's note", async () => {
     const calls: { method?: string; ifMatch?: string | null; body?: string }[] = [];
     const fetchFn = (async (_url: string, init?: RequestInit) => {
@@ -130,5 +153,56 @@ describe("commit accepted lines", () => {
     });
     expect(redirected.results[0]).toMatchObject({ ok: false, status: null });
     expect(redirected.results[0]?.error).toMatch(/allowlist/);
+  });
+
+  it("puts an Oracle allergy without the existing note's author", async () => {
+    const cerner = "https://fhir-ehr-code.cerner.com/r4/ec2458f2-1e24-41c8-b71b-0e701af7583d";
+    let put = "";
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      if (init?.method === "GET") {
+        return new Response(
+          JSON.stringify({
+            resourceType: "AllergyIntolerance",
+            id: "12780529",
+            meta: { versionId: "14960467" },
+            patient: { reference: "Patient/12724066" },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "Penicillin" }], text: "Penicillin" },
+            note: [
+              {
+                id: "14960469",
+                authorReference: { reference: "Practitioner/1" },
+                time: "2025-07-17T11:05:12Z",
+                text: " Added via CheckinAsyst",
+              },
+            ],
+          }),
+          { status: 200, headers: { etag: 'W/"14960467"', "content-type": "application/fhir+json" } },
+        );
+      }
+      put = typeof init?.body === "string" ? init.body : "";
+      return new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+    const result = await postAcceptedWrites({
+      iss: cerner,
+      token: "tok",
+      entries: [
+        {
+          request: { method: "PUT", url: "AllergyIntolerance/12780529" },
+          resource: {
+            resourceType: "AllergyIntolerance",
+            patient: { reference: "Patient/12724066" },
+            code: { text: "PENICILLINS", coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "PENICILLINS" }] },
+            criticality: "high",
+          },
+        },
+      ],
+      fetchFn,
+      resolve: async () => ["198.18.128.10"],
+    });
+    const body = JSON.parse(put) as { note: unknown; code: { coding: unknown[] } };
+    expect(body.note).toEqual([{ id: "14960469", text: " Added via CheckinAsyst" }]);
+    expect(body.code.coding).toEqual([{ system: "http://snomed.info/sct", code: "764146007", display: "PENICILLINS" }]);
+    expect(put).not.toContain("authorReference");
+    expect(result.results[0]).toMatchObject({ ok: true, status: 200 });
   });
 });

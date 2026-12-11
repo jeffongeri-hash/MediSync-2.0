@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeCapability } from "@/smart/capability";
-import { buildWritePackage, mergeForUpdate, retarget, type WriteItem } from "@/smart/writeback";
+import { buildWritePackage, mergeForUpdate, oracleAllergyUpdate, retarget, type WriteItem } from "@/smart/writeback";
 
 const capability = summarizeCapability(
   {
@@ -277,5 +277,100 @@ describe("buildWritePackage (dry run)", () => {
     expect(merged.encounter).toEqual({ reference: "Encounter/on-target" });
     expect(merged.meta).toBeUndefined();
     expect(merged.patient).toEqual({ reference: "Patient/12724066" });
+  });
+
+  it("shapes an Oracle allergy update from the live chart and the accepted Epic line", () => {
+    const current = {
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      meta: { versionId: "14960467", lastUpdated: "2025-07-17T11:05:12Z" },
+      text: { status: "generated", div: "<div xmlns=\"http://www.w3.org/1999/xhtml\">Penicillin</div>" },
+      clinicalStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active", display: "Active" }],
+        text: "Active",
+      },
+      verificationStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "confirmed", display: "Confirmed" }],
+        text: "Active",
+      },
+      criticality: "unable-to-assess",
+      code: {
+        coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "Penicillin" }],
+        text: "Penicillin",
+      },
+      patient: { reference: "Patient/12724066", display: "PATCHTEST2, NANCY" },
+      onsetDateTime: "1900-01-01T00:00:00Z",
+      recordedDate: "2021-10-05T20:30:37Z",
+      recorder: { reference: "Practitioner/1", display: "SYSTEM, SYSTEM Cerner" },
+      note: [
+        {
+          id: "14960469",
+          authorReference: { reference: "Practitioner/1", display: "SYSTEM, SYSTEM Cerner" },
+          time: "2025-07-17T11:05:12Z",
+          text: " Added via CheckinAsyst",
+        },
+      ],
+    };
+    const ndf = Array.from({ length: 42 }, (_, i) => ({
+      code: `N${String(i).padStart(10, "0")}`,
+      system: "urn:oid:2.16.840.1.113883.3.26.1.5",
+    }));
+    const incoming = {
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      code: {
+        text: "PENICILLINS",
+        coding: [{ code: "764146007", system: "http://snomed.info/sct", display: "PENICILLINS" }, ...ndf],
+      },
+      type: "allergy",
+      patient: { display: "Cadence, Anna", reference: "Patient/12724066" },
+      category: ["medication", "food", "biologic"],
+      reaction: [
+        {
+          description: "Anaphylaxis",
+          manifestation: [{ text: "Anaphylaxis", coding: [{ code: "Anaphylaxis", system: "http://snomed.info/sct" }] }],
+        },
+      ],
+      recorder: { type: "Practitioner", display: "Provider Maks Revelle" },
+      criticality: "high",
+      recordedDate: "2026-10-16T20:10:34Z",
+      onsetDateTime: "2026-10-16",
+      clinicalStatus: {
+        text: "Active",
+        coding: [{ code: "active", system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", display: "Active", version: "4.0.0" }],
+      },
+      verificationStatus: {
+        text: "Confirmed",
+        coding: [{ code: "refuted", system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification" }],
+      },
+    };
+    const body = oracleAllergyUpdate(current, incoming);
+    expect(body).toMatchObject({
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      patient: { reference: "Patient/12724066" },
+      category: ["medication"],
+      criticality: "high",
+      type: "allergy",
+      onsetDateTime: "2026-10-16T00:00:00Z",
+      recordedDate: "2026-10-16T20:10:34Z",
+      recorder: { reference: "Practitioner/1" },
+      note: [{ id: "14960469", text: " Added via CheckinAsyst" }],
+      clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active" }] },
+      verificationStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "confirmed" }],
+      },
+    });
+    expect(body.code).toEqual({
+      coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "PENICILLINS" }],
+      text: "PENICILLINS",
+    });
+    expect(body).not.toHaveProperty("reaction");
+    expect(body).not.toHaveProperty("text");
+    expect(body).not.toHaveProperty("meta");
+    expect(JSON.stringify(body)).not.toContain("authorReference");
+    expect(JSON.stringify(body)).not.toContain("2.16.840.1.113883.3.26.1.5");
+    expect(JSON.stringify(body)).not.toContain("Anaphylaxis");
+    expect(JSON.stringify(body)).not.toContain("Cadence");
   });
 });

@@ -3,7 +3,14 @@
 import type { CapabilitySummary } from "@/smart/capability";
 import { onServer } from "@/smart/fetch";
 import { safeFetch, type ResolveFn } from "@/security/net";
-import { buildWritePackage, ifMatchHeader, mergeForUpdate, sanitizeCodings, type WriteItem } from "@/smart/writeback";
+import {
+  buildWritePackage,
+  ifMatchHeader,
+  mergeForUpdate,
+  oracleAllergyUpdate,
+  sanitizeCodings,
+  type WriteItem,
+} from "@/smart/writeback";
 
 type Json = Record<string, unknown>;
 
@@ -42,6 +49,22 @@ function createdId(location: string | null): string | null {
   }
 }
 
+function issueText(issue: {
+  diagnostics?: unknown;
+  code?: unknown;
+  details?: { text?: unknown };
+  expression?: unknown;
+}): string {
+  const diagnostics = typeof issue.diagnostics === "string" ? issue.diagnostics.trim() : "";
+  const detail = typeof issue.details?.text === "string" ? issue.details.text.trim() : "";
+  const expression = Array.isArray(issue.expression)
+    ? issue.expression.filter((item): item is string => typeof item === "string" && item.trim().length > 0).join(", ")
+    : "";
+  const generic = (value: string) => /^(invalid request|bad request|error|invalid)$/i.test(value);
+  const primary = [diagnostics, detail].find((value) => value && !generic(value)) || diagnostics || detail;
+  return [primary, expression && expression !== primary ? expression : ""].filter(Boolean).join(" — ");
+}
+
 function outcomeText(body: string, status: number): string {
   const trimmed = body.trim();
   if (!trimmed) return `HTTP ${status}`;
@@ -49,16 +72,10 @@ function outcomeText(body: string, status: number): string {
     const json = JSON.parse(trimmed) as {
       message?: unknown;
       resourceType?: unknown;
-      issue?: { diagnostics?: unknown; code?: unknown; details?: { text?: unknown } }[];
+      issue?: { diagnostics?: unknown; code?: unknown; details?: { text?: unknown }; expression?: unknown }[];
     };
     if (json.resourceType === "OperationOutcome" && Array.isArray(json.issue)) {
-      const parts = json.issue
-        .map((issue) => {
-          if (typeof issue.diagnostics === "string" && issue.diagnostics.trim()) return issue.diagnostics.trim();
-          if (typeof issue.details?.text === "string" && issue.details.text.trim()) return issue.details.text.trim();
-          return typeof issue.code === "string" ? issue.code : "";
-        })
-        .filter(Boolean);
+        const parts = json.issue.map(issueText).filter(Boolean);
       if (parts.length) return parts.join("; ").slice(0, 400);
     }
     if (typeof json.message === "string" && json.message.trim()) return json.message.trim().slice(0, 400);
@@ -195,7 +212,11 @@ async function prepare(
       if (live && typeof live === "object") {
         const meta = live.meta as Json | undefined;
         if (typeof meta?.versionId === "string") version = meta.versionId;
-        resource = sanitizeCodings(mergeForUpdate(live, entry.resource));
+        const oracle = host === "cerner.com" || host.endsWith(".cerner.com");
+        resource =
+          oracle && (live.resourceType === "AllergyIntolerance" || entry.resource.resourceType === "AllergyIntolerance")
+            ? oracleAllergyUpdate(live, entry.resource)
+            : sanitizeCodings(mergeForUpdate(live, entry.resource));
         if (id) resource.id = id;
       }
     }
