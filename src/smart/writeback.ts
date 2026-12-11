@@ -47,10 +47,27 @@ export type WritePackage = {
   };
 };
 
+/** Type of a relative or absolute FHIR reference, ignoring a trailing `_history` segment. */
+function referenceType(reference: string): string | null {
+  if (!reference.includes("://")) {
+    const rel = /^\/?([A-Za-z][A-Za-z0-9]*)\/[^/]+/.exec(reference);
+    return rel ? rel[1]! : null;
+  }
+  try {
+    const abs = /\/([A-Za-z][A-Za-z0-9]*)\/[^/]+(?:\/_history\/[^/]+)?\/?$/.exec(
+      new URL(reference).pathname,
+    );
+    return abs ? abs[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The resource as it would be written for the launched patient: no id or meta (the server assigns them), the patient
- * reference pointed at the launched patient, and every other reference reduced to its display, since the outside
- * record's encounters and practitioners do not exist on the target server.
+ * The resource as it would be written for the launched patient: no id or meta (the server assigns them), every
+ * patient reference pointed at the launched patient (relative or absolute), and every other reference reduced to
+ * its display. The outside chart's encounters, practitioners, and medications do not exist on the target server.
+ * A contained reference (`#id`) stays, because it points inside this resource.
  */
 export function retarget(resource: Json, patientRef: string, keepId?: string): Json {
   const walk = (node: unknown): unknown => {
@@ -58,12 +75,14 @@ export function retarget(resource: Json, patientRef: string, keepId?: string): J
     if (typeof node !== "object" || node === null) return node;
     const o = node as Json;
     if (typeof o.reference === "string") {
-      if (o.reference.startsWith("Patient/")) return { ...o, reference: patientRef };
-      const { reference, ...rest } = o;
+      if (o.reference.startsWith("#")) return o;
+      const type = referenceType(o.reference);
+      if (type === "Patient") return { ...o, reference: patientRef };
+      const { reference: _reference, ...rest } = o;
+      void _reference;
       return {
         ...rest,
-        display:
-          (rest.display as string | undefined) ?? `${reference.split("/")[0]} record not included`,
+        display: (rest.display as string | undefined) ?? `${type ?? "Related"} record not included`,
       };
     }
     return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]));

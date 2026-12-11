@@ -156,4 +156,90 @@ describe("buildWritePackage (dry run)", () => {
     expect(pkg.bundle.entry).toEqual([]);
     expect(retarget(edited, "Patient/ehr-p").code).toEqual({ text: "Peanut (edited)" });
   });
+
+  it("rewrites absolute Epic and Oracle patient references and drops the other EHR's ids", () => {
+    const epic = {
+      resourceType: "Condition",
+      id: "eAbC.123",
+      meta: { versionId: "3", source: "https://fhir.epic.com" },
+      subject: {
+        reference:
+          "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/Patient/erXuFYUfucBZaryVksYEcMg3",
+      },
+      encounter: {
+        reference: "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/Encounter/enc9/_history/1",
+      },
+      code: { text: "Hypertension" },
+    };
+    const oracle = {
+      resourceType: "AllergyIntolerance",
+      id: "12742069",
+      meta: { lastUpdated: "2024-01-01T00:00:00Z" },
+      patient: {
+        reference: "https://fhir-ehr-code.cerner.com/r4/tenant/Patient/12724066",
+        display: "Nancy SMART",
+      },
+      recorder: { reference: "Practitioner/12742069", display: "Dr. Cerner" },
+      note: [{ text: "see #local" }],
+      reaction: [{ substance: { reference: "#peanut" } }],
+      code: { text: "Peanut" },
+    };
+    const condition = retarget(epic, "Patient/12724066");
+    const allergyOut = retarget(oracle, "Patient/erXuFYUfucBZaryVksYEcMg3");
+    expect(condition).toEqual({
+      resourceType: "Condition",
+      subject: { reference: "Patient/12724066" },
+      encounter: { display: "Encounter record not included" },
+      code: { text: "Hypertension" },
+    });
+    expect(allergyOut).toMatchObject({
+      resourceType: "AllergyIntolerance",
+      patient: { reference: "Patient/erXuFYUfucBZaryVksYEcMg3", display: "Nancy SMART" },
+      recorder: { display: "Dr. Cerner" },
+      reaction: [{ substance: { reference: "#peanut" } }],
+    });
+    expect(JSON.stringify(condition)).not.toMatch(/erXu|enc9|eAbC|versionId/);
+    expect(JSON.stringify(allergyOut)).not.toMatch(/12724066|12742069|lastUpdated/);
+
+    const pkg = buildWritePackage({
+      runId: "r",
+      items: [
+        item({ incoming: { resourceType: "Condition", resource: epic } }),
+        item({
+          id: "oracle",
+          incoming: { resourceType: "AllergyIntolerance", resource: oracle },
+        }),
+      ],
+      capability: summarizeCapability(
+        {
+          resourceType: "CapabilityStatement",
+          rest: [
+            {
+              mode: "server",
+              resource: [
+                { type: "Condition", interaction: [{ code: "create" }] },
+                { type: "AllergyIntolerance", interaction: [{ code: "create" }] },
+              ],
+            },
+          ],
+        },
+        "https://fhir-ehr-code.cerner.com/r4/tenant",
+      ),
+      fhirPatientId: "12724066",
+      now,
+    });
+    expect(pkg.bundle.entry.map((e) => e.request)).toEqual([
+      { method: "POST", url: "Condition" },
+      { method: "POST", url: "AllergyIntolerance" },
+    ]);
+    expect(pkg.bundle.entry.every((e) => !("id" in e.resource) && !("meta" in e.resource))).toBe(true);
+    expect(pkg.bundle.entry[0]!.resource.subject).toEqual({ reference: "Patient/12724066" });
+    expect(pkg.bundle.entry[1]!.resource.patient).toEqual({
+      reference: "Patient/12724066",
+      display: "Nancy SMART",
+    });
+    const body = JSON.stringify(pkg.bundle);
+    expect(body).not.toMatch(/erXu|enc9|eAbC|12742069|versionId/);
+    expect(body).toContain("Patient/12724066");
+  });
 });

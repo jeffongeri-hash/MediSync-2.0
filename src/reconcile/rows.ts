@@ -28,6 +28,11 @@ export interface SourceRow {
   id: string;
   resourceType: ReconcileType;
   format: SourceFormat;
+  /**
+   * Set by a SMART run so a FHIR chart from another EHR is incoming, not a second current chart.
+   * Unset rows keep the Synthea split: FHIR_BUNDLE is current, C-CDA is incoming.
+   */
+  side?: Side;
   duplicateOfId: string | null;
   /** Primary code after mapping (medicationReference resolved). */
   codeSystem: string | null;

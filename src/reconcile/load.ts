@@ -1,20 +1,42 @@
-// Loads a patient's reconcile rows: the Bundle primaries (current chart) and the C-CDA copies (incoming), mapped.
+// Loads a patient's reconcile rows: the Bundle primaries (current chart) and the outside record (incoming), mapped.
 import type { Db } from "@/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { RECONCILE_TYPES, type ReconcileType, type SourceRow } from "@/reconcile/rows";
 
 /**
- * Phase 5 (SMART launch): the current chart is exactly one source record (the EHR read at launch) and the incoming
- * record is another patient index row's C-CDA (the outside record the provider picked).
+ * SMART launch: the current chart is the EHR read at launch. The incoming chart is another stored patient:
+ * their C-CDA when they have one (Synthea, or a C-CDA upload), otherwise the primary FHIR rows from an EHR
+ * launch or a FHIR upload.
  */
 export type RowScope = { currentSourceRecordId: string; incomingPatientId: string };
 
 export async function loadSourceRows(db: Db, patientId: string, scope?: RowScope): Promise<SourceRow[]> {
   if (!scope) return queryRows(db, { patientId, sourceRecord: { format: { in: ["FHIR_BUNDLE", "CCDA"] } } });
-  const current = await queryRows(db, { patientId, sourceRecordId: scope.currentSourceRecordId, sourceRecord: { format: "FHIR_BUNDLE" } });
-  const incoming = await queryRows(db, { patientId: scope.incomingPatientId, sourceRecord: { format: "CCDA" } });
+  const current = await queryRows(db, {
+    patientId,
+    sourceRecordId: scope.currentSourceRecordId,
+    sourceRecord: { format: "FHIR_BUNDLE" },
+  });
+  const ccda = await db.sourceRecord.count({
+    where: { patientId: scope.incomingPatientId, format: "CCDA" },
+  });
+  const incoming = ccda
+    ? await queryRows(db, { patientId: scope.incomingPatientId, sourceRecord: { format: "CCDA" } })
+    : await queryRows(db, {
+        patientId: scope.incomingPatientId,
+        duplicateOfId: null,
+        sourceRecord: { format: { in: ["FHIR_BUNDLE", "FHIR_NDJSON"] } },
+      });
   // One record is the whole current chart, so its rows are primaries whatever earlier launches they duplicate.
-  return [...current.map((r) => ({ ...r, duplicateOfId: null })), ...incoming];
+  // Incoming FHIR rows drop their own dedupe links so they cannot point at the other chart's canonical ids.
+  return [
+    ...current.map((r) => ({ ...r, side: "current" as const, duplicateOfId: null })),
+    ...incoming.map((r) => ({
+      ...r,
+      side: "incoming" as const,
+      duplicateOfId: r.format === "CCDA" ? r.duplicateOfId : null,
+    })),
+  ];
 }
 
 async function queryRows(db: Db, where: Prisma.CanonicalResourceWhereInput): Promise<SourceRow[]> {

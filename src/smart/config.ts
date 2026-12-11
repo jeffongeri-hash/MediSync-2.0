@@ -167,6 +167,7 @@ export function serverByName(
 const SANDBOXES: Record<string, { source: string; label: string }> = {
   "fhir.epic.com": { source: "epic-sandbox", label: "Epic sandbox" },
   "fhir-ehr-code.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
+  "fhir-open.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
 };
 
 /** Source system for rows read from a SMART server: "epic-sandbox", "oracle-sandbox", else smart:<host[:port]>. */

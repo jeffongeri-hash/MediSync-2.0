@@ -125,6 +125,22 @@ describe("current chart as of the cutoff", () => {
 });
 
 describe("buildReconciliation", () => {
+  it("keeps a FHIR chart from another EHR on the incoming side when the rows are marked", () => {
+    const current = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
+    const fromEpic = condition("FHIR_BUNDLE", "44054006", "Diabetes mellitus type 2");
+    const r = buildReconciliation(
+      [
+        { ...current, side: "current" },
+        { ...fromEpic, side: "incoming" },
+      ],
+      CUTOFF,
+    );
+    expect(r.current.map((row) => row.code)).toEqual(["59621000"]);
+    expect(r.incoming.map((row) => row.code)).toEqual(["44054006"]);
+    expect(r.items.map((it) => it.match).sort()).toEqual(["CURRENT_ONLY", "NEW"]);
+    expect(r.items.find((it) => it.match === "NEW")?.incoming?.id).toBe(fromEpic.id);
+  });
+
   it("pairs by dedupe link, then code and day; the rest is NEW or CURRENT_ONLY", () => {
     const cur = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
     const linked = condition("CCDA", "59621000", "Essential hypertension (disorder)", {
