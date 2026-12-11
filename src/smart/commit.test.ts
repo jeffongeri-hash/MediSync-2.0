@@ -103,4 +103,32 @@ describe("commit accepted lines", () => {
     expect(sent.meta).toBeUndefined();
     expect(result.results[0]).toMatchObject({ ok: true, status: 200, createdId: "12780529" });
   });
+
+  it("writes to an allowlisted issuer that resolves to a proxy address and refuses a redirect off it", async () => {
+    const cerner = "https://fhir-ehr-code.cerner.com/r4/ec2458f2-1e24-41c8-b71b-0e701af7583d";
+    const sent: string[] = [];
+    const result = await postAcceptedWrites({
+      iss: cerner,
+      token: "tok",
+      entries: [entry],
+      fetchFn: (async (url: string) => {
+        sent.push(String(url));
+        return new Response(null, { status: 201, headers: { location: `${cerner}/Condition/p77025639` } });
+      }) as unknown as typeof fetch,
+      resolve: async () => ["198.18.128.10"],
+    });
+    expect(sent[0]).toBe(`${cerner}/Condition`);
+    expect(result.results[0]).toMatchObject({ ok: true, status: 201, createdId: "p77025639", error: null });
+
+    const redirected = await postAcceptedWrites({
+      iss: cerner,
+      token: "tok",
+      entries: [entry],
+      fetchFn: (async () =>
+        new Response(null, { status: 302, headers: { location: "https://evil.example/Condition" } })) as unknown as typeof fetch,
+      resolve: async () => ["198.18.128.14"],
+    });
+    expect(redirected.results[0]).toMatchObject({ ok: false, status: null });
+    expect(redirected.results[0]?.error).toMatch(/allowlist/);
+  });
 });

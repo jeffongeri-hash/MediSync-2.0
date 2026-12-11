@@ -128,6 +128,7 @@ export async function postAcceptedWrites(input: {
         headers,
         body: JSON.stringify(prepared.resource),
         allowHosts: [host],
+        trustAllowlist: true,
         fetchFn: input.fetchFn,
         resolve: input.resolve,
       });
@@ -142,6 +143,7 @@ export async function postAcceptedWrites(input: {
             headers,
             body: JSON.stringify(prepared.resource),
             allowHosts: [host],
+            trustAllowlist: true,
             fetchFn: input.fetchFn,
             resolve: input.resolve,
           });
@@ -183,6 +185,7 @@ async function prepare(
       method: "GET",
       headers: { authorization: `Bearer ${token}`, accept: "application/fhir+json" },
       allowHosts: [host],
+      trustAllowlist: true,
       fetchFn: input.fetchFn,
       resolve: input.resolve,
     });

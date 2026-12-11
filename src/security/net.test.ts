@@ -3,7 +3,7 @@ import { checkUrl, isBlockedIp, NetError, safeFetch } from "@/security/net";
 
 describe("outbound address checks", () => {
   it("blocks private, loopback, and link-local addresses", () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.9", "169.254.169.254", "0.0.0.0", "::1", "fe80::1", "fd00::1"])
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.9", "169.254.169.254", "198.18.128.10", "0.0.0.0", "::1", "fe80::1", "fd00::1"])
       expect(isBlockedIp(ip), ip).toBe(true);
     expect(isBlockedIp("93.184.216.34")).toBe(false);
     expect(isBlockedIp("2606:4700:4700::1111")).toBe(false);
@@ -114,5 +114,44 @@ describe("outbound address checks", () => {
     });
     expect(empty.status).toBe(204);
     expect(empty.ok).toBe(true);
+  });
+
+  it("allows a proxy address only for an allowlisted host, and still refuses other hosts and redirects", async () => {
+    const proxy = async () => ["198.18.128.10"];
+    const ok = await safeFetch("https://fhir-ehr-code.cerner.com/r4/tenant/Condition", {
+      method: "POST",
+      body: "{}",
+      allowHosts: ["fhir-ehr-code.cerner.com"],
+      trustAllowlist: true,
+      fetchFn: (async () => new Response(null, { status: 201 })) as unknown as typeof fetch,
+      resolve: proxy,
+    });
+    expect(ok.status).toBe(201);
+    await expect(
+      safeFetch("https://fhir-ehr-code.cerner.com/r4/tenant/Condition", {
+        allowHosts: ["fhir-ehr-code.cerner.com"],
+        fetchFn: (async () => new Response("x")) as unknown as typeof fetch,
+        resolve: proxy,
+      }),
+    ).rejects.toThrow(/blocked address/);
+    await expect(
+      safeFetch("https://evil.example/Condition", {
+        allowHosts: ["fhir-ehr-code.cerner.com"],
+        trustAllowlist: true,
+        fetchFn: (async () => new Response("x")) as unknown as typeof fetch,
+        resolve: proxy,
+      }),
+    ).rejects.toThrow(/allowlist/);
+    await expect(
+      safeFetch("https://fhir-ehr-code.cerner.com/r4/tenant/Condition", {
+        method: "POST",
+        body: "{}",
+        allowHosts: ["fhir-ehr-code.cerner.com"],
+        trustAllowlist: true,
+        fetchFn: (async () =>
+          new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest" } })) as unknown as typeof fetch,
+        resolve: proxy,
+      }),
+    ).rejects.toThrow(/allowlist/);
   });
 });

@@ -103,6 +103,10 @@ export function checkUrl(raw: string, allowHosts: readonly string[]): { url: URL
 /**
  * Fetch that refuses private targets and redirects off the allowlist. `fetchFn` is for tests; the URL is still
  * checked first. shortcut: DNS is checked immediately before connect, not pinned for the whole socket.
+ *
+ * `trustAllowlist` skips the private-address DNS check for hosts already on `allowHosts`. Chart reads of a
+ * SMART issuer do not resolve DNS, and a hospital proxy publishes that same issuer on a private or benchmark
+ * address (198.18.0.0/15). Untrusted URLs still fail that check. A redirect onto any other host still fails.
  */
 export async function safeFetch(
   raw: string,
@@ -111,6 +115,8 @@ export async function safeFetch(
     headers?: Record<string, string>;
     body?: string;
     allowHosts: readonly string[];
+    /** The caller has already pinned these hosts (the launching SMART iss). */
+    trustAllowlist?: boolean;
     timeoutMs?: number;
     maxBytes?: number;
     fetchFn?: typeof fetch;
@@ -124,7 +130,8 @@ export async function safeFetch(
   let body = init.body;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const checked = checkUrl(url, init.allowHosts);
-    if (!checked.loopback) await assertResolved(checked.url.hostname, init.resolve ?? resolveHost);
+    if (!checked.loopback && !init.trustAllowlist)
+      await assertResolved(checked.url.hostname, init.resolve ?? resolveHost);
     const res = await fetchFn(checked.url.href, {
       method,
       headers: init.headers,
