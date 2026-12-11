@@ -6,23 +6,101 @@ const entry = {
   resource: { resourceType: "Condition", subject: { reference: "Patient/p1" } },
 };
 
+const iss = "https://fhir.epic.com/api/FHIR/R4";
+const resolve = async () => ["93.184.216.34"];
+
 describe("commit accepted lines", () => {
   it("queues every line when the launch has no write token", async () => {
-    expect(
-      await postAcceptedWrites({ iss: "http://127.0.0.1:9/fhir", token: null, entries: [entry] }),
-    ).toEqual({ sent: 0, queued: 1 });
+    const result = await postAcceptedWrites({ iss: "http://127.0.0.1:9/fhir", token: null, entries: [entry] });
+    expect(result.sent).toBe(0);
+    expect(result.queued).toBe(1);
+    expect(result.results[0]).toMatchObject({ ok: false, error: "no write token" });
   });
 
-  it("sends a write the server accepts and queues one it refuses", async () => {
-    const fetchFn = (async (url: string) =>
-      new Response(null, { status: String(url).endsWith("/Condition") ? 201 : 404 })) as unknown as typeof fetch;
+  it("records a 201 Location and an OperationOutcome on failure", async () => {
+    const fetchFn = (async (url: string) => {
+      if (String(url).endsWith("/Condition"))
+        return new Response(null, { status: 201, headers: { location: `${iss}/Condition/p77025639` } });
+      return new Response(
+        JSON.stringify({
+          resourceType: "OperationOutcome",
+          issue: [{ severity: "error", code: "invalid", diagnostics: "Unknown immunization code" }],
+        }),
+        { status: 422, headers: { "content-type": "application/fhir+json" } },
+      );
+    }) as unknown as typeof fetch;
     const result = await postAcceptedWrites({
-      iss: "https://fhir.epic.com/api/FHIR/R4",
+      iss,
       token: "tok",
-      entries: [entry, { ...entry, request: { method: "POST", url: "Immunization" } }],
+      entries: [entry, { ...entry, request: { method: "POST", url: "Immunization" }, resource: { resourceType: "Immunization" } }],
       fetchFn,
-      resolve: async () => ["93.184.216.34"],
+      resolve,
     });
-    expect(result).toEqual({ sent: 1, queued: 1 });
+    expect(result.sent).toBe(1);
+    expect(result.queued).toBe(1);
+    expect(result.results[0]).toMatchObject({
+      method: "POST",
+      resourceType: "Condition",
+      status: 201,
+      ok: true,
+      createdId: "p77025639",
+      error: null,
+    });
+    expect(result.results[1]).toMatchObject({
+      status: 422,
+      ok: false,
+      error: "Unknown immunization code",
+    });
+  });
+
+  it("sends If-Match on PUT and keeps the target's note", async () => {
+    const calls: { method?: string; ifMatch?: string | null; body?: string }[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({
+        method: init?.method,
+        ifMatch: headers.get("if-match"),
+        body: typeof init?.body === "string" ? init.body : undefined,
+      });
+      if (init?.method === "GET") {
+        return new Response(
+          JSON.stringify({
+            resourceType: "AllergyIntolerance",
+            id: "12780529",
+            meta: { versionId: "4" },
+            patient: { reference: "Patient/12724066" },
+            note: [{ text: "confirmed in chart" }],
+            code: { text: "Old" },
+          }),
+          { status: 200, headers: { etag: 'W/"4"', "content-type": "application/fhir+json" } },
+        );
+      }
+      return new Response(null, { status: 200, headers: { location: `${iss}/AllergyIntolerance/12780529` } });
+    }) as unknown as typeof fetch;
+    const result = await postAcceptedWrites({
+      iss,
+      token: "tok",
+      entries: [
+        {
+          request: { method: "PUT", url: "AllergyIntolerance/12780529" },
+          resource: {
+            resourceType: "AllergyIntolerance",
+            id: "12780529",
+            patient: { reference: "Patient/12724066" },
+            code: { text: "PENICILLINS" },
+          },
+          versionId: "1",
+        },
+      ],
+      fetchFn,
+      resolve,
+    });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+    expect(calls[1]?.ifMatch).toBe('W/"4"');
+    const sent = JSON.parse(calls[1]!.body!);
+    expect(sent.note).toEqual([{ text: "confirmed in chart" }]);
+    expect(sent.code).toEqual({ text: "PENICILLINS" });
+    expect(sent.meta).toBeUndefined();
+    expect(result.results[0]).toMatchObject({ ok: true, status: 200, createdId: "12780529" });
   });
 });

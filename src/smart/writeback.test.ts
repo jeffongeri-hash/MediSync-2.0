@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeCapability } from "@/smart/capability";
-import { buildWritePackage, retarget, type WriteItem } from "@/smart/writeback";
+import { buildWritePackage, mergeForUpdate, retarget, type WriteItem } from "@/smart/writeback";
 
 const capability = summarizeCapability(
   {
@@ -241,5 +241,41 @@ describe("buildWritePackage (dry run)", () => {
     const body = JSON.stringify(pkg.bundle);
     expect(body).not.toMatch(/erXu|enc9|eAbC|12742069|versionId/);
     expect(body).toContain("Patient/12724066");
+  });
+
+  it("moves a non-numeric SNOMED code to text and keeps an existing note on update", () => {
+    const allergy = retarget(
+      {
+        resourceType: "AllergyIntolerance",
+        id: "src",
+        patient: { reference: "Patient/epic" },
+        reaction: [
+          {
+            manifestation: [
+              { coding: [{ system: "http://snomed.info/sct", code: "Anaphylaxis" }], text: "" },
+            ],
+          },
+        ],
+      },
+      "Patient/12724066",
+    );
+    expect(allergy.reaction).toEqual([{ manifestation: [{ text: "Anaphylaxis" }] }]);
+    expect(JSON.stringify(allergy)).not.toContain('"code":"Anaphylaxis"');
+
+    const merged = mergeForUpdate(
+      {
+        resourceType: "AllergyIntolerance",
+        id: "12780529",
+        meta: { versionId: "4" },
+        note: [{ text: "confirmed in chart" }],
+        encounter: { reference: "Encounter/on-target" },
+        code: { text: "Old" },
+      },
+      allergy,
+    );
+    expect(merged.note).toEqual([{ text: "confirmed in chart" }]);
+    expect(merged.encounter).toEqual({ reference: "Encounter/on-target" });
+    expect(merged.meta).toBeUndefined();
+    expect(merged.patient).toEqual({ reference: "Patient/12724066" });
   });
 });

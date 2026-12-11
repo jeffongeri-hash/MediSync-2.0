@@ -56,6 +56,15 @@ function blockedV6(ip: string): boolean {
   return false;
 }
 
+/** Drop hop-by-hop and encoding headers so a rebuilt body is not decoded a second time. */
+function copyHeaders(headers: Headers): Headers {
+  const out = new Headers(headers);
+  out.delete("content-encoding");
+  out.delete("content-length");
+  out.delete("transfer-encoding");
+  return out;
+}
+
 export async function assertResolved(host: string, resolve: ResolveFn = resolveHost): Promise<void> {
   const bare = host.replace(/^\[|\]$/g, "");
   if (isIP(bare)) {
@@ -134,9 +143,20 @@ export async function safeFetch(
       }
       continue;
     }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > max) throw new NetError("response exceeds size cap");
-    return new Response(buf, { status: res.status, headers: res.headers });
+    // 204/205/304 reject a body, even an empty buffer. A 201 whose bytes are labeled gzip but are not
+    // gzip makes arrayBuffer() throw ("terminated") after the server has already created the resource.
+    // Keep the status and Location either way; callers decide success from the status, not the body.
+    const headers = copyHeaders(res.headers);
+    if (res.status === 204 || res.status === 205 || res.status === 304)
+      return new Response(null, { status: res.status, headers });
+    let buf: Buffer | null = null;
+    try {
+      buf = Buffer.from(await res.arrayBuffer());
+    } catch {
+      buf = null;
+    }
+    if (buf && buf.length > max) throw new NetError("response exceeds size cap");
+    return new Response(buf && buf.length > 0 ? new Uint8Array(buf) : null, { status: res.status, headers });
   }
   throw new NetError("too many redirects");
 }

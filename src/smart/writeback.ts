@@ -15,7 +15,7 @@ export type WriteItem = {
   /** SAME, CHANGED, NEW or CURRENT_ONLY (reconcile match kind). */
   match: string;
   display: string;
-  current: { resourceType: string; fhirId: string } | null;
+  current: { resourceType: string; fhirId: string; versionId?: string | null } | null;
   incoming: { resourceType: string; resource: Json } | null;
   decision: WriteDecision | null;
 };
@@ -90,8 +90,87 @@ export function retarget(resource: Json, patientRef: string, keepId?: string): J
   const { id: _id, meta: _meta, ...rest } = resource;
   void _id;
   void _meta;
-  const out = walk(rest) as Json;
+  const out = sanitizeCodings(walk(rest) as Json);
   return keepId ? { resourceType: resource.resourceType, id: keepId, ...out } : out;
+}
+
+const SNOMED = "http://snomed.info/sct";
+
+function snomedSystem(system: string): boolean {
+  return system === SNOMED || system.endsWith("snomed.info/sct") || system === "urn:oid:2.16.840.1.113883.6.96";
+}
+
+/**
+ * A SNOMED coding whose code is not digits (Epic sometimes puts the display text in `code`) is not a code.
+ * Move that text onto the concept and drop the coding, so the target server does not reject it.
+ */
+export function sanitizeCodings(node: unknown): Json {
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (typeof value !== "object" || value === null) return value;
+    const o = value as Json;
+    const next: Json = {};
+    for (const [key, child] of Object.entries(o)) next[key] = walk(child);
+    if (!Array.isArray(next.coding)) return next;
+    const kept: unknown[] = [];
+    let text = typeof next.text === "string" ? next.text : "";
+    for (const coding of next.coding) {
+      if (typeof coding !== "object" || coding === null) {
+        kept.push(coding);
+        continue;
+      }
+      const c = coding as Json;
+      const system = typeof c.system === "string" ? c.system : "";
+      const code = typeof c.code === "string" ? c.code : "";
+      if (snomedSystem(system) && code && !/^[0-9]+$/.test(code)) {
+        if (!text) text = typeof c.display === "string" && c.display ? c.display : code;
+        continue;
+      }
+      kept.push(c);
+    }
+    if (kept.length) next.coding = kept;
+    else delete next.coding;
+    if (text) next.text = text;
+    return next;
+  };
+  return walk(node) as Json;
+}
+
+/**
+ * PUT body: the target's current resource, with the accepted fields overlaid. `note` and a real reference
+ * on the target are kept when the accepted copy omitted them (retarget turns foreign references into display).
+ */
+export function mergeForUpdate(current: Json, incoming: Json): Json {
+  const out: Json = { ...current };
+  for (const [key, value] of Object.entries(incoming)) {
+    if (key === "id" || key === "meta" || key === "resourceType") continue;
+    if (value == null) continue;
+    if (key === "note") {
+      if (Array.isArray(value) && value.length > 0) out.note = value;
+      continue;
+    }
+    if (displayOnly(value) && hasReference(current[key])) continue;
+    out[key] = value;
+  }
+  delete out.meta;
+  return out;
+}
+
+function displayOnly(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && typeof (value as Json).reference !== "string";
+}
+
+function hasReference(value: unknown): boolean {
+  return typeof value === "object" && value !== null && typeof (value as Json).reference === "string";
+}
+
+/** Oracle Health requires `If-Match: W/"<version>"` on PUT. An ETag wins over a stored versionId. */
+export function ifMatchHeader(etag: string | null | undefined, versionId: string | null | undefined): string | null {
+  const raw = etag?.trim() || versionId?.trim() || "";
+  if (!raw) return null;
+  if (raw.startsWith("W/")) return raw;
+  const quoted = raw.startsWith('"') ? raw : `"${raw.replaceAll('"', "")}"`;
+  return `W/${quoted}`;
 }
 
 export function buildWritePackage(input: {
@@ -157,6 +236,12 @@ export function buildWritePackage(input: {
   };
 }
 
+function versionOf(mapped: unknown): string | null {
+  const meta = mapped && typeof mapped === "object" ? (mapped as Json).meta : null;
+  const version = meta && typeof meta === "object" ? (meta as Json).versionId : null;
+  return typeof version === "string" && version.trim() ? version : null;
+}
+
 const base = (it: WriteItem, decision: "ACCEPT" | "EDIT") => ({
   itemId: it.id,
   ordinal: it.ordinal,
@@ -173,7 +258,7 @@ export async function loadWriteItems(db: Db, runId: string): Promise<WriteItem[]
       items: {
         orderBy: { ordinal: "asc" },
         include: {
-          currentRow: { select: { resourceType: true, fhirId: true } },
+          currentRow: { select: { resourceType: true, fhirId: true, mapped: true } },
           incomingRow: { select: { resourceType: true, mapped: true } },
         },
       },
@@ -192,7 +277,11 @@ export async function loadWriteItems(db: Db, runId: string): Promise<WriteItem[]
       match: it.match,
       display: row?.display ?? "",
       current: it.currentRow
-        ? { resourceType: it.currentRow.resourceType, fhirId: it.currentRow.fhirId }
+        ? {
+            resourceType: it.currentRow.resourceType,
+            fhirId: it.currentRow.fhirId,
+            versionId: versionOf(it.currentRow.mapped),
+          }
         : null,
       incoming: it.incomingRow?.mapped
         ? { resourceType: it.incomingRow.resourceType, resource: it.incomingRow.mapped as Json }
