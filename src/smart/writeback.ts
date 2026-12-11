@@ -313,9 +313,13 @@ function oracleReaction(value: unknown): Json[] | null {
   return null;
 }
 
-/** Oracle Health requires `If-Match: W/"<version>"` on PUT. An ETag wins over a stored versionId. */
+/**
+ * `If-Match: W/"<version>"` for a FHIR update. `meta.versionId` wins. Oracle's API gateway ETag is a
+ * hash of the representation and is rejected with HTTP 400; the version id is the precondition that works.
+ * The ETag is used only when the resource has no versionId.
+ */
 export function ifMatchHeader(etag: string | null | undefined, versionId: string | null | undefined): string | null {
-  const raw = etag?.trim() || versionId?.trim() || "";
+  const raw = versionId?.trim() || etag?.trim() || "";
   if (!raw) return null;
   if (raw.startsWith("W/")) return raw;
   const quoted = raw.startsWith('"') ? raw : `"${raw.replaceAll('"', "")}"`;

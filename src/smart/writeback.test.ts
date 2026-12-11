@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { summarizeCapability } from "@/smart/capability";
-import { buildWritePackage, mergeForUpdate, oracleAllergyUpdate, retarget, type WriteItem } from "@/smart/writeback";
+import {
+  buildWritePackage,
+  ifMatchHeader,
+  mergeForUpdate,
+  oracleAllergyUpdate,
+  retarget,
+  type WriteItem,
+} from "@/smart/writeback";
 
 const capability = summarizeCapability(
   {
@@ -372,5 +379,16 @@ describe("buildWritePackage (dry run)", () => {
     expect(JSON.stringify(body)).not.toContain("2.16.840.1.113883.3.26.1.5");
     expect(JSON.stringify(body)).not.toContain("Anaphylaxis");
     expect(JSON.stringify(body)).not.toContain("Cadence");
+  });
+});
+
+describe("ifMatchHeader", () => {
+  it("prefers meta.versionId over a hashed gateway ETag", () => {
+    expect(ifMatchHeader('W/"265ab8bef9e98fff641b4836accc188d"', "14960467")).toBe('W/"14960467"');
+    expect(ifMatchHeader('W/"9822763ed97a9c7b1f2c3a93b50f354c"', "15304611")).toBe('W/"15304611"');
+    expect(ifMatchHeader('W/"265ab8bef9e98fff641b4836accc188d"', null)).toBe(
+      'W/"265ab8bef9e98fff641b4836accc188d"',
+    );
+    expect(ifMatchHeader(null, null)).toBeNull();
   });
 });

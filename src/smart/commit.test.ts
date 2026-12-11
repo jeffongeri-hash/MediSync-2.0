@@ -90,12 +90,15 @@ describe("commit accepted lines", () => {
           JSON.stringify({
             resourceType: "AllergyIntolerance",
             id: "12780529",
-            meta: { versionId: "4" },
+            meta: { versionId: "14960467" },
             patient: { reference: "Patient/12724066" },
             note: [{ text: "confirmed in chart" }],
             code: { text: "Old" },
           }),
-          { status: 200, headers: { etag: 'W/"4"', "content-type": "application/fhir+json" } },
+          {
+            status: 200,
+            headers: { etag: 'W/"265ab8bef9e98fff641b4836accc188d"', "content-type": "application/fhir+json" },
+          },
         );
       }
       return new Response(null, { status: 200, headers: { location: `${iss}/AllergyIntolerance/12780529` } });
@@ -119,7 +122,7 @@ describe("commit accepted lines", () => {
       resolve,
     });
     expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
-    expect(calls[1]?.ifMatch).toBe('W/"4"');
+    expect(calls[1]?.ifMatch).toBe('W/"14960467"');
     const sent = JSON.parse(calls[1]!.body!);
     expect(sent.note).toEqual([{ text: "confirmed in chart" }]);
     expect(sent.code).toEqual({ text: "PENICILLINS" });
