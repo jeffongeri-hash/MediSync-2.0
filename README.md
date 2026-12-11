@@ -38,7 +38,18 @@ pnpm lint && pnpm typecheck
 
 `pnpm db:seed` and the web server have to share the same `DATA_KEYS`. Seed seals `source_records.raw_text` and stored transfer bundles with that key. A server started with a different key (or with the variable empty after a sealed seed) cannot open those rows: reads throw `No data key "<id>"`. Put the key in `.env` and start both commands from that file. With `DATA_KEYS` unset, development stores plaintext, which still opens. A production build refuses to store patient text without `DATA_KEYS`.
 
-More commands are in `CLAUDE.md`. Design decisions are in `docs/DECISIONS.md`, and findings are in `docs/NOTES.md`. A public synthetic demo on Vercel is described in `docs/DEPLOY.md`.
+More commands are in `CLAUDE.md`. Design decisions are in `docs/DECISIONS.md`, and findings are in `docs/NOTES.md`.
+
+A public synthetic demo on Vercel is `docs/DEPLOY.md`. Epic and Oracle Health sandbox registration is `docs/SANDBOX.md`. Self-hosting with Docker, backups, key rotation, and the audit runbook is `docs/OPERATIONS.md`.
+
+```sh
+docker compose up --build          # Postgres, migrate, Synthea seed, app on :3010
+pnpm secrets                       # print DATA_KEYS and SESSION_SECRET
+pnpm audit:verify                  # hash-chain check
+pnpm crypt:rotate                  # re-seal rows after DATA_KEY_ID moves
+```
+
+`GET /api/health` is liveness. `GET /api/ready` checks the database and, in production, `DATA_KEYS`. Set `DEMO_MODE=0` before an Epic or Oracle sandbox launch; demo mode refuses every non-loopback FHIR server.
 
 ## Environment
 
@@ -71,9 +82,10 @@ container (`docs/NOTES.md`). Check each one on their sites.
 2. Collect the registration facts a reviewer asks for:
    - Launch URL `https://<host>/smart/launch` and redirect URI `https://<host>/smart/callback`. MediSync is a public
      client and requires PKCE S256.
-   - Scopes: `launch` (or `launch/patient`), `openid fhirUser`, and `patient/<Type>.read` for Patient, Condition,
-     MedicationRequest, Medication, AllergyIntolerance and Encounter. MediSync asks for no write scope and no
-     `offline_access`.
+   - Scopes: `launch` (or `launch/patient`), `openid fhirUser`, and `patient/<Type>.read` for the types MediSync
+     reads. Epic and the SMART Health IT sandbox use those. An Oracle Health SMART v2 provider app grants
+     `user/<Type>.crus` instead; the `oracle-secure` and `oracle-open` presets request that set, and
+     `SMART_ORACLE_SCOPE` replaces it (`docs/SANDBOX.md`). MediSync asks for no `offline_access`.
    - Data handling: the chart read at launch is stored as received (encrypted) with a canonical copy, every read and
      write is audited, and nothing is written to the EHR. Write-back is a dry run that a provider downloads.
 3. Set the production settings. `.env.example` explains each one.

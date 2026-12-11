@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { summarizeCapability } from "@/smart/capability";
-import { buildWritePackage, retarget, type WriteItem } from "@/smart/writeback";
+import {
+  buildWritePackage,
+  ifMatchHeader,
+  mergeForUpdate,
+  oracleAllergyUpdate,
+  retarget,
+  type WriteItem,
+} from "@/smart/writeback";
 
 const capability = summarizeCapability(
   {
@@ -155,5 +162,233 @@ describe("buildWritePackage (dry run)", () => {
     });
     expect(pkg.bundle.entry).toEqual([]);
     expect(retarget(edited, "Patient/ehr-p").code).toEqual({ text: "Peanut (edited)" });
+  });
+
+  it("rewrites absolute Epic and Oracle patient references and drops the other EHR's ids", () => {
+    const epic = {
+      resourceType: "Condition",
+      id: "eAbC.123",
+      meta: { versionId: "3", source: "https://fhir.epic.com" },
+      subject: {
+        reference:
+          "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/Patient/erXuFYUfucBZaryVksYEcMg3",
+      },
+      encounter: {
+        reference: "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/Encounter/enc9/_history/1",
+      },
+      code: { text: "Hypertension" },
+    };
+    const oracle = {
+      resourceType: "AllergyIntolerance",
+      id: "12742069",
+      meta: { lastUpdated: "2024-01-01T00:00:00Z" },
+      patient: {
+        reference: "https://fhir-ehr-code.cerner.com/r4/tenant/Patient/12724066",
+        display: "Nancy SMART",
+      },
+      recorder: { reference: "Practitioner/12742069", display: "Dr. Cerner" },
+      note: [{ text: "see #local" }],
+      reaction: [{ substance: { reference: "#peanut" } }],
+      code: { text: "Peanut" },
+    };
+    const condition = retarget(epic, "Patient/12724066");
+    const allergyOut = retarget(oracle, "Patient/erXuFYUfucBZaryVksYEcMg3");
+    expect(condition).toEqual({
+      resourceType: "Condition",
+      subject: { reference: "Patient/12724066" },
+      encounter: { display: "Encounter record not included" },
+      code: { text: "Hypertension" },
+    });
+    expect(allergyOut).toMatchObject({
+      resourceType: "AllergyIntolerance",
+      patient: { reference: "Patient/erXuFYUfucBZaryVksYEcMg3", display: "Nancy SMART" },
+      recorder: { display: "Dr. Cerner" },
+      reaction: [{ substance: { reference: "#peanut" } }],
+    });
+    expect(JSON.stringify(condition)).not.toMatch(/erXu|enc9|eAbC|versionId/);
+    expect(JSON.stringify(allergyOut)).not.toMatch(/12724066|12742069|lastUpdated/);
+
+    const pkg = buildWritePackage({
+      runId: "r",
+      items: [
+        item({ incoming: { resourceType: "Condition", resource: epic } }),
+        item({
+          id: "oracle",
+          incoming: { resourceType: "AllergyIntolerance", resource: oracle },
+        }),
+      ],
+      capability: summarizeCapability(
+        {
+          resourceType: "CapabilityStatement",
+          rest: [
+            {
+              mode: "server",
+              resource: [
+                { type: "Condition", interaction: [{ code: "create" }] },
+                { type: "AllergyIntolerance", interaction: [{ code: "create" }] },
+              ],
+            },
+          ],
+        },
+        "https://fhir-ehr-code.cerner.com/r4/tenant",
+      ),
+      fhirPatientId: "12724066",
+      now,
+    });
+    expect(pkg.bundle.entry.map((e) => e.request)).toEqual([
+      { method: "POST", url: "Condition" },
+      { method: "POST", url: "AllergyIntolerance" },
+    ]);
+    expect(pkg.bundle.entry.every((e) => !("id" in e.resource) && !("meta" in e.resource))).toBe(true);
+    expect(pkg.bundle.entry[0]!.resource.subject).toEqual({ reference: "Patient/12724066" });
+    expect(pkg.bundle.entry[1]!.resource.patient).toEqual({
+      reference: "Patient/12724066",
+      display: "Nancy SMART",
+    });
+    const body = JSON.stringify(pkg.bundle);
+    expect(body).not.toMatch(/erXu|enc9|eAbC|12742069|versionId/);
+    expect(body).toContain("Patient/12724066");
+  });
+
+  it("moves a non-numeric SNOMED code to text and keeps an existing note on update", () => {
+    const allergy = retarget(
+      {
+        resourceType: "AllergyIntolerance",
+        id: "src",
+        patient: { reference: "Patient/epic" },
+        reaction: [
+          {
+            manifestation: [
+              { coding: [{ system: "http://snomed.info/sct", code: "Anaphylaxis" }], text: "" },
+            ],
+          },
+        ],
+      },
+      "Patient/12724066",
+    );
+    expect(allergy.reaction).toEqual([{ manifestation: [{ text: "Anaphylaxis" }] }]);
+    expect(JSON.stringify(allergy)).not.toContain('"code":"Anaphylaxis"');
+
+    const merged = mergeForUpdate(
+      {
+        resourceType: "AllergyIntolerance",
+        id: "12780529",
+        meta: { versionId: "4" },
+        note: [{ text: "confirmed in chart" }],
+        encounter: { reference: "Encounter/on-target" },
+        code: { text: "Old" },
+      },
+      allergy,
+    );
+    expect(merged.note).toEqual([{ text: "confirmed in chart" }]);
+    expect(merged.encounter).toEqual({ reference: "Encounter/on-target" });
+    expect(merged.meta).toBeUndefined();
+    expect(merged.patient).toEqual({ reference: "Patient/12724066" });
+  });
+
+  it("shapes an Oracle allergy update from the live chart and the accepted Epic line", () => {
+    const current = {
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      meta: { versionId: "14960467", lastUpdated: "2025-07-17T11:05:12Z" },
+      text: { status: "generated", div: "<div xmlns=\"http://www.w3.org/1999/xhtml\">Penicillin</div>" },
+      clinicalStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active", display: "Active" }],
+        text: "Active",
+      },
+      verificationStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "confirmed", display: "Confirmed" }],
+        text: "Active",
+      },
+      criticality: "unable-to-assess",
+      code: {
+        coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "Penicillin" }],
+        text: "Penicillin",
+      },
+      patient: { reference: "Patient/12724066", display: "PATCHTEST2, NANCY" },
+      onsetDateTime: "1900-01-01T00:00:00Z",
+      recordedDate: "2021-10-05T20:30:37Z",
+      recorder: { reference: "Practitioner/1", display: "SYSTEM, SYSTEM Cerner" },
+      note: [
+        {
+          id: "14960469",
+          authorReference: { reference: "Practitioner/1", display: "SYSTEM, SYSTEM Cerner" },
+          time: "2025-07-17T11:05:12Z",
+          text: " Added via CheckinAsyst",
+        },
+      ],
+    };
+    const ndf = Array.from({ length: 42 }, (_, i) => ({
+      code: `N${String(i).padStart(10, "0")}`,
+      system: "urn:oid:2.16.840.1.113883.3.26.1.5",
+    }));
+    const incoming = {
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      code: {
+        text: "PENICILLINS",
+        coding: [{ code: "764146007", system: "http://snomed.info/sct", display: "PENICILLINS" }, ...ndf],
+      },
+      type: "allergy",
+      patient: { display: "Cadence, Anna", reference: "Patient/12724066" },
+      category: ["medication", "food", "biologic"],
+      reaction: [
+        {
+          description: "Anaphylaxis",
+          manifestation: [{ text: "Anaphylaxis", coding: [{ code: "Anaphylaxis", system: "http://snomed.info/sct" }] }],
+        },
+      ],
+      recorder: { type: "Practitioner", display: "Provider Maks Revelle" },
+      criticality: "high",
+      recordedDate: "2026-10-16T20:10:34Z",
+      onsetDateTime: "2026-10-16",
+      clinicalStatus: {
+        text: "Active",
+        coding: [{ code: "active", system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", display: "Active", version: "4.0.0" }],
+      },
+      verificationStatus: {
+        text: "Confirmed",
+        coding: [{ code: "refuted", system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification" }],
+      },
+    };
+    const body = oracleAllergyUpdate(current, incoming);
+    expect(body).toMatchObject({
+      resourceType: "AllergyIntolerance",
+      id: "12780529",
+      patient: { reference: "Patient/12724066" },
+      category: ["medication"],
+      criticality: "high",
+      type: "allergy",
+      onsetDateTime: "2026-10-16T00:00:00Z",
+      recordedDate: "2026-10-16T20:10:34Z",
+      recorder: { reference: "Practitioner/1" },
+      note: [{ id: "14960469", text: " Added via CheckinAsyst" }],
+      clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active" }] },
+      verificationStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "confirmed" }],
+      },
+    });
+    expect(body.code).toEqual({
+      coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "PENICILLINS" }],
+      text: "PENICILLINS",
+    });
+    expect(body).not.toHaveProperty("reaction");
+    expect(body).not.toHaveProperty("text");
+    expect(body).not.toHaveProperty("meta");
+    expect(JSON.stringify(body)).not.toContain("authorReference");
+    expect(JSON.stringify(body)).not.toContain("2.16.840.1.113883.3.26.1.5");
+    expect(JSON.stringify(body)).not.toContain("Anaphylaxis");
+    expect(JSON.stringify(body)).not.toContain("Cadence");
+  });
+});
+
+describe("ifMatchHeader", () => {
+  it("prefers meta.versionId over a hashed gateway ETag", () => {
+    expect(ifMatchHeader('W/"265ab8bef9e98fff641b4836accc188d"', "14960467")).toBe('W/"14960467"');
+    expect(ifMatchHeader('W/"9822763ed97a9c7b1f2c3a93b50f354c"', "15304611")).toBe('W/"15304611"');
+    expect(ifMatchHeader('W/"265ab8bef9e98fff641b4836accc188d"', null)).toBe(
+      'W/"265ab8bef9e98fff641b4836accc188d"',
+    );
+    expect(ifMatchHeader(null, null)).toBeNull();
   });
 });

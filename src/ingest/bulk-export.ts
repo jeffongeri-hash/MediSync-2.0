@@ -4,6 +4,8 @@ import { sha256 } from "@/ingest/source-summary";
 import type { Db } from "@/db";
 import { recordAudit } from "@/audit";
 import { remoteAllowHosts } from "@/export/deliver";
+import { clientCredentialsToken, type TargetAuth } from "@/export/oauth";
+import { isLoopbackHost } from "@/security/net";
 import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
 import { checkUrl, NetError, safeFetch, type ResolveFn } from "@/security/net";
@@ -71,6 +73,7 @@ export async function fetchBulkExport(
     fetchFn?: typeof fetch;
     resolve?: ResolveFn;
     allowHosts?: readonly string[];
+    headers?: Record<string, string>;
     types?: string[];
     maxPolls?: number;
     pause?: () => Promise<void>;
@@ -83,7 +86,12 @@ export async function fetchBulkExport(
   const kick = new URL(`${root}/Patient/$export`);
   kick.searchParams.set("_type", types.join(","));
   const net = { fetchFn: opts.fetchFn, resolve: opts.resolve, allowHosts };
-  const started = await getChecked(kick.href, { accept: "application/fhir+json", prefer: "respond-async" }, net);
+  const auth = opts.headers ?? {};
+  const started = await getChecked(
+    kick.href,
+    { accept: "application/fhir+json", prefer: "respond-async", ...auth },
+    net,
+  );
   if (started.status !== 202)
     throw new BulkExportError(`Bulk export kickoff returned HTTP ${started.status}.`);
   const location = started.headers.get("content-location");
@@ -94,7 +102,7 @@ export async function fetchBulkExport(
   let manifest: Manifest | null = null;
   for (let i = 0; i < maxPolls; i++) {
     if (i > 0 && opts.pause) await opts.pause();
-    const poll = await getChecked(statusUrl.href, { accept: "application/json" }, net);
+    const poll = await getChecked(statusUrl.href, { accept: "application/json", ...auth }, net);
     if (poll.status === 202) continue;
     if (poll.status !== 200)
       throw new BulkExportError(`Bulk export status returned HTTP ${poll.status}.`);
@@ -107,7 +115,7 @@ export async function fetchBulkExport(
     if (!item.url || !item.type) continue;
     const fileUrl = new URL(item.url, statusUrl);
     assertExportBase(fileUrl.href, allowHosts);
-    const res = await getChecked(fileUrl.href, { accept: "application/fhir+ndjson" }, net);
+    const res = await getChecked(fileUrl.href, { accept: "application/fhir+ndjson", ...auth }, net);
     if (!res.ok) throw new BulkExportError(`Bulk export file returned HTTP ${res.status}.`);
     const body = await res.text();
     files.push({ type: item.type, body });
@@ -121,13 +129,45 @@ export async function fetchBulkExport(
   return files;
 }
 
+/** SMART Backend Services for a remote $export, from BULK_EXPORT_* . Absent when those vars are unset. */
+export function bulkAuth(env: Record<string, string | undefined> = process.env): TargetAuth | null {
+  const tokenUrl = env.BULK_EXPORT_TOKEN_URL?.trim();
+  const clientId = env.BULK_EXPORT_CLIENT_ID?.trim();
+  const clientSecret = env.BULK_EXPORT_CLIENT_SECRET?.trim();
+  const privateKey = env.BULK_EXPORT_PRIVATE_KEY?.trim().replace(/\\n/g, "\n");
+  if (!tokenUrl && !clientId && !clientSecret && !privateKey) return null;
+  if (!tokenUrl || !clientId || (!clientSecret && !privateKey))
+    throw new BulkExportError(
+      "Bulk export auth needs BULK_EXPORT_TOKEN_URL, BULK_EXPORT_CLIENT_ID, and BULK_EXPORT_CLIENT_SECRET or BULK_EXPORT_PRIVATE_KEY.",
+    );
+  return {
+    tokenUrl,
+    clientId,
+    ...(clientSecret ? { clientSecret } : {}),
+    ...(privateKey ? { privateKey } : {}),
+    ...(env.BULK_EXPORT_SCOPES?.trim() ? { scopes: env.BULK_EXPORT_SCOPES.trim() } : {}),
+  };
+}
+
 /** Downloads a loopback $export and ingests each NDJSON file. Audited as a READ with counts only. */
 export async function importBulkExport(
   db: Db,
   input: { baseUrl: string; actor: string; fetchFn?: typeof fetch },
 ): Promise<{ files: number; patientsCreated: number }> {
   const allowHosts = remoteAllowHosts();
-  const files = await fetchBulkExport(input.baseUrl, { fetchFn: input.fetchFn, allowHosts });
+  const auth = bulkAuth();
+  const headers: Record<string, string> = {};
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(input.baseUrl);
+  } catch {
+    parsed = null;
+  }
+  if (auth && parsed && !isLoopbackHost(parsed.hostname)) {
+    const token = await clientCredentialsToken(auth, { allowHosts: [new URL(auth.tokenUrl).hostname, ...allowHosts], fetchFn: input.fetchFn });
+    headers.authorization = `Bearer ${token}`;
+  }
+  const files = await fetchBulkExport(input.baseUrl, { fetchFn: input.fetchFn, allowHosts, headers });
   const host = assertExportBase(input.baseUrl, allowHosts).hostname;
   const sourceSystem = `bulk-${sha256(input.baseUrl).slice(0, 8)}`;
   const ordered = [...files].sort((a, b) => (a.type === "Patient" ? -1 : b.type === "Patient" ? 1 : 0));

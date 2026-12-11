@@ -11,7 +11,7 @@ import { DecisionError, recordDecision, runReconciliation } from "@/reconcile/ru
 import { allows, Role, RoleError } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
 import type { CapabilitySummary } from "@/smart/capability";
-import { postAcceptedWrites, writesFor } from "@/smart/commit";
+import { postAcceptedWrites, writesFor, type WriteReport } from "@/smart/commit";
 import { smartConfig } from "@/smart/config";
 import { unseal } from "@/smart/crypto";
 import { limitAction, patientAccess } from "@/smart/next";
@@ -150,6 +150,17 @@ export async function decideBulk(formData: FormData) {
   redirect(`/reconcile/${patientId}`);
 }
 
+function commitMessage(result: WriteReport, hasToken: boolean): string {
+  if (!hasToken) return `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
+  if (result.sent === 0 && result.queued === 0) return "Nothing accepted to send.";
+  const lines = result.results.map((r) =>
+    r.ok
+      ? `${r.method} ${r.resourceType} HTTP ${r.status}${r.createdId ? ` id ${r.createdId}` : ""}`
+      : `${r.method} ${r.resourceType} not written${r.status ? ` HTTP ${r.status}` : ""}${r.error ? `: ${r.error}` : ""}`,
+  );
+  return `${result.sent} written, ${result.queued} not written. ${lines.join(" | ")}`;
+}
+
 export async function commitAccepted(formData: FormData) {
   const patientId = field(formData, "patientId");
   const runId = field(formData, "runId");
@@ -160,9 +171,17 @@ export async function commitAccepted(formData: FormData) {
   const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
   if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
   let token: string | null = null;
+  let cred: { access: string; refresh?: string; tokenUrl?: string; clientId?: string } | null = null;
   if (session.writeTokenEnc) {
     try {
-      token = unseal<string>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
+      const raw = unseal<unknown>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
+      cred =
+        typeof raw === "string"
+          ? { access: raw }
+          : raw && typeof raw === "object" && typeof (raw as { access?: unknown }).access === "string"
+            ? (raw as { access: string; refresh?: string; tokenUrl?: string; clientId?: string })
+            : null;
+      token = cred?.access ?? null;
     } catch {
       token = null;
     }
@@ -176,7 +195,28 @@ export async function commitAccepted(formData: FormData) {
     fhirPatientId: session.fhirPatientId,
     now: new Date(),
   });
-  const result = await postAcceptedWrites({ iss: session.iss, token, entries });
+  const result = await postAcceptedWrites({
+    iss: session.iss,
+    token,
+    entries,
+    refresh: async () => {
+      if (!cred?.refresh || !cred.tokenUrl) return null;
+      const body = new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: cred.refresh,
+        ...(cred.clientId ? { client_id: cred.clientId } : {}),
+      });
+      const res = await fetch(cred.tokenUrl, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        body,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json().catch(() => null)) as { access_token?: unknown } | null;
+      return json && typeof json.access_token === "string" ? json.access_token : null;
+    },
+  });
   await recordAudit(getDb(), {
     actor,
     action: "EXPORT",
@@ -184,14 +224,27 @@ export async function commitAccepted(formData: FormData) {
     entityType: "ReconciliationRun",
     entityId: runId,
     source: "reconcile:commit",
-    details: { sent: result.sent, queued: result.queued, hasToken: token !== null },
+    details: {
+      sent: result.sent,
+      queued: result.queued,
+      hasToken: token !== null,
+      results: result.results
+        .map((r) =>
+          [
+            r.method,
+            r.resourceType,
+            r.ok ? `HTTP ${r.status ?? ""}` : `not written${r.status ? ` HTTP ${r.status}` : ""}`,
+            r.createdId ? `id ${r.createdId}` : "",
+            r.error ?? "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        )
+        .join(" | ")
+        .slice(0, 2000),
+    },
   });
-  const message =
-    result.sent === 0 && result.queued === 0
-      ? "Nothing accepted to send."
-      : token
-        ? `Sent ${result.sent} to the EHR. ${result.queued} stayed in the export package.`
-        : `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
+  const message = commitMessage(result, token !== null);
   revalidatePath("/reconcile", "layout");
   redirect(`/reconcile/${patientId}?error=${encodeURIComponent(message)}`);
 }

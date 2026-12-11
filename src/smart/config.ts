@@ -1,6 +1,7 @@
 // SMART on FHIR launch settings (Phase 5). Parsed only when a launch route runs, so the rest of the app needs none of
 // them. Errors name the variables, never their values.
 import { z } from "zod";
+import { sandboxPreset } from "@/smart/presets";
 
 /** Resource types read at launch. Scopes and the record fetch both come from this list. */
 export const READ_TYPES = [
@@ -54,12 +55,14 @@ const SERVER_NAME = /^[a-z][a-z0-9-]{0,19}$/;
 /** SMART_<NAME>_<FIELD> for a server name ("oracle" -> SMART_ORACLE_ISS). */
 export const serverVar = (
   name: string,
-  field: "ISS" | "CLIENT_ID" | "SCOPE" | "FRAME_ANCESTORS",
-) =>
-  `SMART_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
+  field: "ISS" | "CLIENT_ID" | "SCOPE" | "FRAME_ANCESTORS" | "PRESET",
+) => `SMART_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
 
-const scopes = (v: string | undefined) =>
-  v?.trim() ? v.trim().split(/\s+/).join(" ") : DEFAULT_READ_SCOPES;
+/** SMART_<NAME>_SCOPE when set, else the preset's scopes, else SMART v1 patient/<Type>.read. */
+const scopesFor = (explicit: string | undefined, presetScopes: string | undefined) => {
+  const raw = explicit?.trim() ? explicit : presetScopes;
+  return raw?.trim() ? raw.trim().split(/\s+/).join(" ") : DEFAULT_READ_SCOPES;
+};
 
 const fail = (names: string[]): never => {
   throw new SmartConfigError(names);
@@ -94,11 +97,15 @@ export function smartServers(env: Record<string, string | undefined> = process.e
     servers = list.map((name) => {
       const clientId = blank(env[serverVar(name, "CLIENT_ID")]);
       if (!clientId) missing.push(serverVar(name, "CLIENT_ID"));
+      const presetId = blank(env[serverVar(name, "PRESET")]);
+      const preset = sandboxPreset(presetId);
+      if (presetId && !preset)
+        missing.push(`${serverVar(name, "PRESET")} (epic, oracle-secure, oracle-open, smart)`);
       return {
         name,
-        iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")])),
+        iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")]) ?? preset?.iss),
         clientId: clientId ?? "",
-        readScopes: scopes(env[serverVar(name, "SCOPE")]),
+        readScopes: scopesFor(env[serverVar(name, "SCOPE")], preset?.readScopes),
       };
     });
   } else {
@@ -113,7 +120,7 @@ export function smartServers(env: Record<string, string | undefined> = process.e
       name: i === 0 ? "default" : `default-${i + 1}`,
       iss: iss("SMART_ISS", v),
       clientId: clientId ?? "",
-      readScopes: scopes(env.SMART_SCOPE),
+      readScopes: scopesFor(env.SMART_SCOPE, undefined),
     }));
   }
   if (missing.length) fail(missing);
@@ -160,6 +167,7 @@ export function serverByName(
 const SANDBOXES: Record<string, { source: string; label: string }> = {
   "fhir.epic.com": { source: "epic-sandbox", label: "Epic sandbox" },
   "fhir-ehr-code.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
+  "fhir-open.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
 };
 
 /** Source system for rows read from a SMART server: "epic-sandbox", "oracle-sandbox", else smart:<host[:port]>. */
