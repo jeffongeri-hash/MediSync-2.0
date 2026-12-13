@@ -125,7 +125,7 @@ export function retarget(
 /**
  * A Condition create Oracle accepted had no note. A note whose author reference was stripped (Epic
  * practitioner, display only) makes the resource store return HTTP 500, so those notes are omitted.
- * Medications are documented on the launch encounter, requested by the logged-in practitioner.
+ * MedicationRequest creates follow Oracle's documented body: active, reported, one dosage, no requester.
  */
 function scrubOutbound(resource: Json, chart?: ChartContext): Json {
   if (Array.isArray(resource.note)) {
@@ -140,8 +140,8 @@ function scrubOutbound(resource: Json, chart?: ChartContext): Json {
     if (notes.length) resource.note = notes;
     else delete resource.note;
   }
-  if (resource.resourceType !== "MedicationRequest" && resource.resourceType !== "MedicationStatement")
-    return resource;
+  if (resource.resourceType === "MedicationRequest") return oracleMedicationRequest(resource, chart);
+  if (resource.resourceType !== "MedicationStatement") return resource;
   const encounter = referenceOf(resource.encounter) ?? asTypeRef(chart?.encounter, "Encounter");
   if (encounter) resource.encounter = { reference: encounter };
   else delete resource.encounter;
@@ -161,56 +161,173 @@ function scrubOutbound(resource: Json, chart?: ChartContext): Json {
     reported && typeof reported === "object" ? (reported as Json).reference : undefined;
   if (typeof reportedRef !== "string" || !reportedRef.trim()) delete resource.reportedReference;
   if (typeof resource.reportedBoolean !== "boolean") resource.reportedBoolean = true;
-  shapeDosage(resource);
-  for (const key of Object.keys(resource)) {
-    if (!MEDICATION_FIELDS.has(key)) delete resource[key];
-  }
+  const dosage = oracleDosage(resource);
+  if (dosage) resource.dosageInstruction = [dosage];
+  else delete resource.dosageInstruction;
   return resource;
 }
 
-/** Fields Oracle Health accepts on MedicationRequest create. Epic timing codes, dispense, and extensions are not among them. */
-const MEDICATION_FIELDS = new Set([
-  "resourceType",
-  "id",
-  "status",
-  "intent",
-  "reportedBoolean",
-  "medicationCodeableConcept",
-  "subject",
-  "encounter",
-  "requester",
-  "authoredOn",
-  "dosageInstruction",
-]);
+const UCUM = "http://unitsofmeasure.org";
+const RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm";
+const GTS = "http://terminology.hl7.org/CodeSystem/v3-GTSAbbreviation";
 
 /**
- * Oracle requires `doseAndRate` to be exactly one item when it is present. Zero or several entries are
- * dropped and `dosageInstruction.text` is kept. Timing codes, site, method, and extra instructions are omitted.
+ * Body for Oracle Health `POST /MedicationRequest`.
+ * https://docs.oracle.com/en/industries/health/millennium-platform-apis/mfrap/op-medicationrequest-post.html
+ * Required: status `active`, intent `order` or `plan`, reportedBoolean `true`, medication text or one coding,
+ * and a Patient subject. requester, category, authoredOn, and courseOfTherapyType are not create fields.
+ * dosageInstruction is one element. route, site, and timing.code are coding-only. doseAndRate is one
+ * SimpleQuantity or omitted. dispenseRequest.quantity has no unit.
  */
-function shapeDosage(resource: Json): void {
-  if (!Array.isArray(resource.dosageInstruction)) {
-    delete resource.dosageInstruction;
-    return;
+function oracleMedicationRequest(resource: Json, chart?: ChartContext): Json {
+  const out: Json = {
+    resourceType: "MedicationRequest",
+    status: "active",
+    intent: resource.intent === "plan" ? "plan" : "order",
+    doNotPerform: false,
+    reportedBoolean: true,
+  };
+  const concept = oracleMedicationConcept(medicationConcept(resource));
+  if (concept) out.medicationCodeableConcept = concept;
+  const subject = referenceOf(resource.subject);
+  if (subject) out.subject = { reference: subject };
+  const encounter = referenceOf(resource.encounter) ?? asTypeRef(chart?.encounter, "Encounter");
+  if (encounter) out.encounter = { reference: encounter };
+  const dosage = oracleDosage(resource);
+  if (dosage) out.dosageInstruction = [dosage];
+  const dispense = oracleDispense(resource.dispenseRequest);
+  if (dispense) out.dispenseRequest = dispense;
+  const substitution = resource.substitution;
+  if (
+    typeof substitution === "object" &&
+    substitution !== null &&
+    typeof (substitution as Json).allowedBoolean === "boolean"
+  ) {
+    out.substitution = { allowedBoolean: (substitution as Json).allowedBoolean };
   }
+  return out;
+}
+
+function oracleMedicationConcept(concept: Json | null): Json | null {
+  if (!concept) return null;
+  const text = typeof concept.text === "string" && concept.text.trim() ? concept.text.trim() : "";
+  const rows = Array.isArray(concept.coding) ? concept.coding : [];
+  const coded = rows.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const row = item as Json;
+    const system = typeof row.system === "string" ? row.system.trim() : "";
+    const code = typeof row.code === "string" ? row.code.trim() : "";
+    if (!system || !code) return [];
+    const rx = system === RXNORM || system === "urn:oid:2.16.840.1.113883.6.88";
+    return [{ system: rx ? RXNORM : system, code, rx }];
+  });
+  const chosen = coded.find((row) => row.rx) ?? coded[0];
+  const out: Json = {};
+  if (chosen) out.coding = [{ system: chosen.system, code: chosen.code }];
+  if (text) out.text = text;
+  return out.coding || out.text ? out : null;
+}
+
+function oracleDosage(resource: Json): Json | null {
+  if (!Array.isArray(resource.dosageInstruction)) return null;
   const first = resource.dosageInstruction.find((dose) => typeof dose === "object" && dose !== null) as Json | undefined;
-  if (!first) {
-    delete resource.dosageInstruction;
-    return;
-  }
+  if (!first) return null;
   const shaped: Json = {};
   if (typeof first.text === "string" && first.text.trim()) shaped.text = first.text.trim();
-  if (typeof first.asNeededBoolean === "boolean") shaped.asNeededBoolean = first.asNeededBoolean;
-  const route = conceptOf(first.route);
-  if (route) shaped.route = route;
-  const rates = Array.isArray(first.doseAndRate) ? first.doseAndRate.filter((rate) => typeof rate === "object" && rate !== null) : [];
-  const chosen = rates.find((rate) => doseQuantity(rate as Json)) ?? null;
-  const quantity = chosen ? doseQuantity(chosen as Json) : null;
-  if (quantity) shaped.doseAndRate = [{ doseQuantity: quantity }];
-  if (!shaped.text && !shaped.doseAndRate && !shaped.route) {
-    delete resource.dosageInstruction;
-    return;
+  const extra = Array.isArray(first.additionalInstruction)
+    ? first.additionalInstruction.find(
+        (item) => typeof item === "object" && item !== null && typeof (item as Json).text === "string" && (item as Json).text !== "",
+      )
+    : null;
+  if (extra) shaped.additionalInstruction = [{ text: String((extra as Json).text).trim() }];
+  const timing = oracleTiming(first.timing);
+  if (timing) shaped.timing = timing;
+  if (first.asNeededBoolean === true) shaped.asNeededBoolean = true;
+  else {
+    const reason = codedOnly(first.asNeededCodeableConcept, true);
+    if (reason) shaped.asNeededCodeableConcept = reason;
   }
-  resource.dosageInstruction = [shaped];
+  const site = codedOnly(first.site, false);
+  if (site) shaped.site = site;
+  const route = codedOnly(first.route, false);
+  if (route) shaped.route = route;
+  const rates = Array.isArray(first.doseAndRate) ? first.doseAndRate : [];
+  const quantity = rates.map((rate) => (typeof rate === "object" && rate !== null ? doseQuantity(rate as Json) : null)).find(Boolean);
+  if (quantity) shaped.doseAndRate = [{ doseQuantity: quantity }];
+  return shaped.text || shaped.doseAndRate || shaped.route || shaped.timing || shaped.additionalInstruction ? shaped : null;
+}
+
+function oracleTiming(value: unknown): Json | null {
+  if (typeof value !== "object" || value === null) return null;
+  const timing = value as Json;
+  const out: Json = {};
+  const repeat = timing.repeat;
+  if (typeof repeat === "object" && repeat !== null) {
+    const source = repeat as Json;
+    const next: Json = {};
+    const bounds = source.boundsPeriod;
+    if (typeof bounds === "object" && bounds !== null) {
+      const period = bounds as Json;
+      const start = dateTime(period.start);
+      const end = dateTime(period.end);
+      const boundsPeriod: Json = {};
+      if (start) boundsPeriod.start = start;
+      if (end) boundsPeriod.end = end;
+      if (start || end) next.boundsPeriod = boundsPeriod;
+    }
+    if (typeof source.count === "number" && Number.isFinite(source.count)) next.count = source.count;
+    const unit = typeof source.durationUnit === "string" ? source.durationUnit : "";
+    if (typeof source.duration === "number" && Number.isFinite(source.duration) && /^[a-zA-Z]+$/.test(unit)) {
+      next.duration = source.duration;
+      next.durationUnit = unit;
+    }
+    if (Object.keys(next).length) out.repeat = next;
+  }
+  const code = codedOnly(typeof timing.code === "object" && timing.code !== null ? timing.code : null, false);
+  if (code) {
+    const coding = (code.coding as Json[])[0];
+    if (!coding || coding.system === GTS || coding.system === "http://hl7.org/fhir/v3/GTSAbbreviation") {
+      if (coding && coding.system !== GTS) coding.system = GTS;
+      out.code = code;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function oracleDispense(value: unknown): Json | null {
+  if (typeof value !== "object" || value === null) return null;
+  const source = value as Json;
+  const out: Json = {};
+  if (typeof source.numberOfRepeatsAllowed === "number" && Number.isFinite(source.numberOfRepeatsAllowed)) {
+    out.numberOfRepeatsAllowed = source.numberOfRepeatsAllowed;
+  }
+  const quantity = source.quantity;
+  if (typeof quantity === "object" && quantity !== null && typeof (quantity as Json).value === "number") {
+    const qty = quantity as Json;
+    const mapped = typeof qty.unit === "string" ? ucum(qty.unit) : typeof qty.code === "string" ? ucum(qty.code) : null;
+    if (mapped) out.quantity = { value: qty.value, system: UCUM, code: mapped.code };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Route, site, and timing codes. `text` is kept only where the create operation documents it. */
+function codedOnly(value: unknown, keepText: boolean): Json | null {
+  if (typeof value !== "object" || value === null) return null;
+  const concept = value as Json;
+  const coding = Array.isArray(concept.coding)
+    ? concept.coding.flatMap((item) => {
+        if (typeof item !== "object" || item === null) return [];
+        const row = item as Json;
+        const system = typeof row.system === "string" ? row.system.trim() : "";
+        const code = typeof row.code === "string" ? row.code.trim() : "";
+        if (!system || !code || /\s/.test(code)) return [];
+        return [{ system, code }];
+      })
+    : [];
+  if (coding.length === 0) return null;
+  const out: Json = { coding: [coding[0]] };
+  if (keepText && typeof concept.text === "string" && concept.text.trim()) out.text = concept.text.trim();
+  return out;
 }
 
 function doseQuantity(rate: Json): Json | null {
@@ -218,31 +335,37 @@ function doseQuantity(rate: Json): Json | null {
   if (typeof quantity !== "object" || quantity === null || typeof (quantity as Json).value !== "number") return null;
   const qty = quantity as Json;
   const out: Json = { value: qty.value };
-  if (typeof qty.unit === "string" && qty.unit.trim()) {
-    out.unit = qty.unit.trim();
-    out.system = "http://unitsofmeasure.org";
-    out.code = typeof qty.code === "string" && qty.code.trim() ? qty.code.trim() : qty.unit.trim();
-  }
+  const unit = typeof qty.unit === "string" ? qty.unit : typeof qty.code === "string" ? qty.code : "";
+  if (!unit.trim()) return out;
+  const mapped = ucum(unit);
+  if (!mapped) return null;
+  out.unit = mapped.unit;
+  out.system = UCUM;
+  out.code = mapped.code;
   return out;
 }
 
-function conceptOf(value: unknown): Json | null {
-  if (typeof value !== "object" || value === null) return null;
-  const concept = value as Json;
-  const label = typeof concept.text === "string" && concept.text.trim() ? concept.text.trim() : "";
-  const coding = Array.isArray(concept.coding)
-    ? concept.coding.flatMap((item) => {
-        if (typeof item !== "object" || item === null) return [];
-        const row = item as Json;
-        if (typeof row.system !== "string" || typeof row.code !== "string" || !row.code.trim()) return [];
-        return [{ system: row.system, code: row.code.trim() }];
-      })
-    : [];
-  if (!label && coding.length === 0) return null;
-  const out: Json = {};
-  if (label) out.text = label;
-  if (coding.length) out.coding = coding;
-  return out;
+function ucum(unit: string): { unit: string; code: string } | null {
+  const key = unit.trim().toLowerCase();
+  const known: Record<string, { unit: string; code: string }> = {
+    mg: { unit: "mg", code: "mg" },
+    milligram: { unit: "mg", code: "mg" },
+    g: { unit: "g", code: "g" },
+    gram: { unit: "g", code: "g" },
+    mcg: { unit: "ug", code: "ug" },
+    ug: { unit: "ug", code: "ug" },
+    ml: { unit: "mL", code: "mL" },
+    milliliter: { unit: "mL", code: "mL" },
+    milliliters: { unit: "mL", code: "mL" },
+    l: { unit: "L", code: "L" },
+    tab: { unit: "tabs", code: "tbl" },
+    tabs: { unit: "tabs", code: "tbl" },
+    tablet: { unit: "tabs", code: "tbl" },
+    tablets: { unit: "tabs", code: "tbl" },
+  };
+  if (known[key]) return known[key];
+  if (/^[A-Za-z0-9.[\]/%{}]{1,20}$/.test(unit.trim())) return { unit: unit.trim(), code: unit.trim() };
+  return null;
 }
 
 function referenceOf(value: unknown): string | null {

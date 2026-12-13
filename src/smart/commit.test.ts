@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { postAcceptedWrites, writtenItemIds } from "@/smart/commit";
+import { setLogSink } from "@/log";
+import { commitAuditDetails, postAcceptedWrites, writtenItemIds } from "@/smart/commit";
 
 const entry = {
   request: { method: "POST" as const, url: "Condition" },
@@ -254,5 +255,45 @@ describe("commit accepted lines", () => {
       resolve,
     });
     expect(result.results[0]?.error).toBe("Unsupported field dosageInstruction.timing.code");
+  });
+
+  it("keeps the outbound medication and the raw 400 body, with the token removed", async () => {
+    const lines: string[] = [];
+    const restore = setLogSink((line) => lines.push(line));
+    const result = await postAcceptedWrites({
+      iss,
+      token: "secret-token",
+      entries: [
+        {
+          request: { method: "POST", url: "MedicationRequest" },
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            intent: "order",
+            reportedBoolean: true,
+            medicationCodeableConcept: { text: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL" },
+            subject: { reference: "Patient/12724066" },
+            encounter: { reference: "Encounter/97953477" },
+          },
+        },
+      ],
+      fetchFn: (async () =>
+        new Response(JSON.stringify({ resourceType: "OperationOutcome", issue: [{ diagnostics: "Invalid request" }], access_token: "secret-token" }), {
+          status: 400,
+          headers: { "content-type": "application/fhir+json" },
+        })) as unknown as typeof fetch,
+      resolve,
+    });
+    restore();
+    expect(result.results[0]?.error).toBe("Invalid request");
+    expect(result.results[0]?.payload).toContain("FLUZONE");
+    expect(result.results[0]?.response).toContain("OperationOutcome");
+    const details = commitAuditDetails(result, { hasToken: true, written: "" });
+    expect(details.payload).toContain("MedicationRequest");
+    expect(details.response).toContain("OperationOutcome");
+    expect(JSON.stringify(details)).not.toContain("secret-token");
+    expect(lines.join("\n")).toContain("smart_write_rejected");
+    expect(lines.join("\n")).toContain("FLUZONE");
+    expect(lines.join("\n")).not.toContain("secret-token");
   });
 });

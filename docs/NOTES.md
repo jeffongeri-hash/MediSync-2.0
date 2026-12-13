@@ -159,6 +159,13 @@ build container's network policy. Re-check when those hosts are reachable, and n
   tx.fhir.org rejects this jar's `cache-id` parameter, so a missing BCP-13 mime check is not a failure.
   Any other error is. The UMLS-licensed SNOMED to ICD-10-CM map is still not vendored.
 
+## Oracle MedicationRequest create (2026-12-13)
+- Source: https://docs.oracle.com/en/industries/health/millennium-platform-apis/mfrap/op-medicationrequest-post.html
+  (fhir.cerner.com now returns a marketing page). Required: `status` `active`, `intent` `order` or `plan`,
+  `reportedBoolean` `true`, medication text or one coding, Patient `subject`. `requester`, `category`,
+  `authoredOn`, and `courseOfTherapyType` are not create fields. `dosageInstruction` once; route, site, and
+  timing code are coding-only; `doseAndRate` is one SimpleQuantity or omitted; `dispenseRequest.quantity` has no unit.
+
 ## Transfer usability, first slice (2026-12-09)
 - Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
   (open mapping issues; provider resolve or ignore). Uploads are rate-limited and audited. Remote transfer targets

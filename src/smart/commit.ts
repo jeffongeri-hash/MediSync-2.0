@@ -2,6 +2,7 @@
 // OperationOutcome text. A missing token or a refused write leaves that line in the export package.
 import type { CapabilitySummary } from "@/smart/capability";
 import { onServer } from "@/smart/fetch";
+import { logRejectedWrite, redactSecrets } from "@/log";
 import { safeFetch, type ResolveFn } from "@/security/net";
 import {
   buildWritePackage,
@@ -34,6 +35,10 @@ export type WriteOutcome = {
   itemId?: string | null;
   /** OperationOutcome diagnostics, or why the request was not sent. No tokens. */
   error: string | null;
+  /** Outbound resource on a 4xx, with tokens removed. */
+  payload?: string | null;
+  /** Response body on a 4xx, with tokens removed. */
+  response?: string | null;
 };
 
 export type WriteReport = { sent: number; queued: number; results: WriteOutcome[] };
@@ -109,11 +114,13 @@ function outcomeText(body: string, status: number): string {
   return `HTTP ${status}`;
 }
 
-async function describeResponse(res: Response): Promise<{ location: string | null; error: string | null }> {
+async function describeResponse(
+  res: Response,
+): Promise<{ location: string | null; error: string | null; raw: string | null }> {
   const location = res.headers.get("location");
-  if (res.ok) return { location, error: null };
+  if (res.ok) return { location, error: null, raw: null };
   const text = await res.text().catch(() => "");
-  return { location, error: outcomeText(text, res.status) };
+  return { location, error: outcomeText(text, res.status), raw: text };
 }
 
 function outcome(entry: WriteEntry, patch: Partial<WriteOutcome>): WriteOutcome {
@@ -205,6 +212,18 @@ export async function postAcceptedWrites(input: {
         }
       }
       const described = await describeResponse(res);
+      const rejected = res.status >= 400 && res.status < 500;
+      const payload = rejected ? redactSecrets(JSON.stringify(prepared.resource)) : null;
+      const response = rejected && described.raw ? redactSecrets(described.raw) : null;
+      if (rejected && payload) {
+        logRejectedWrite({
+          status: res.status,
+          method: entry.request.method,
+          resourceType: typeOf(prepared.resource),
+          payload,
+          response: response ?? "",
+        });
+      }
       results.push(
         outcome(entry, {
           status: res.status,
@@ -212,6 +231,8 @@ export async function postAcceptedWrites(input: {
           createdId: createdId(described.location),
           ok: res.ok,
           error: described.error,
+          payload,
+          response,
         }),
       );
     } catch (err) {
@@ -280,6 +301,44 @@ export function writesFor(input: {
     const versionId = input.items.find((item) => item.current?.fhirId === id)?.current?.versionId ?? null;
     return { ...entry, itemId: itemIds[index] ?? null, versionId };
   });
+}
+
+/** Audit scalars for one commit. A 4xx keeps the outbound resource and the response body. */
+export function commitAuditDetails(
+  result: WriteReport,
+  extra: { hasToken: boolean; written: string },
+): Record<string, string | number | boolean | null> {
+  const details: Record<string, string | number | boolean | null> = {
+    sent: result.sent,
+    queued: result.queued,
+    hasToken: extra.hasToken,
+    written: extra.written,
+    results: result.results
+      .map((r) =>
+        [
+          r.method,
+          r.resourceType,
+          r.ok ? `HTTP ${r.status ?? ""}` : `not written${r.status ? ` HTTP ${r.status}` : ""}`,
+          r.createdId ? `id ${r.createdId}` : "",
+          r.error ?? "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      )
+      .join(" | ")
+      .slice(0, 2000),
+  };
+  const payload = result.results
+    .map((r) => r.payload)
+    .filter((item): item is string => typeof item === "string" && item.length > 0)
+    .join("\n");
+  const response = result.results
+    .map((r) => r.response)
+    .filter((item): item is string => typeof item === "string" && item.length > 0)
+    .join("\n");
+  if (payload) details.payload = payload.slice(0, 12000);
+  if (response) details.response = response.slice(0, 12000);
+  return details;
 }
 
 /** Item ids already stored on commit audit rows (`details.written`, comma-separated). */

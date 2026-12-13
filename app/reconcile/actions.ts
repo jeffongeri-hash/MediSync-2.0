@@ -11,7 +11,7 @@ import { DecisionError, recordDecision, runReconciliation } from "@/reconcile/ru
 import { allows, Role, RoleError } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
 import type { CapabilitySummary } from "@/smart/capability";
-import { postAcceptedWrites, writesFor, writtenItemIds, type WriteOutcome, type WriteReport } from "@/smart/commit";
+import { commitAuditDetails, postAcceptedWrites, writesFor, writtenItemIds, type WriteOutcome, type WriteReport } from "@/smart/commit";
 import { smartConfig } from "@/smart/config";
 import { unseal } from "@/smart/crypto";
 import { limitAction, patientAccess } from "@/smart/next";
@@ -269,26 +269,7 @@ export async function commitAccepted(formData: FormData) {
     entityType: "ReconciliationRun",
     entityId: runId,
     source: "reconcile:commit",
-    details: {
-      sent: result.sent,
-      queued: result.queued,
-      hasToken: token !== null,
-      written: [...written].join(","),
-      results: result.results
-        .map((r) =>
-          [
-            r.method,
-            r.resourceType,
-            r.ok ? `HTTP ${r.status ?? ""}` : `not written${r.status ? ` HTTP ${r.status}` : ""}`,
-            r.createdId ? `id ${r.createdId}` : "",
-            r.error ?? "",
-          ]
-            .filter(Boolean)
-            .join(" "),
-        )
-        .join(" | ")
-        .slice(0, 2000),
-    },
+    details: commitAuditDetails(result, { hasToken: token !== null, written: [...written].join(",") }),
   });
   const message = commitMessage(result, token !== null);
   const succeeded = token !== null && result.sent > 0 && result.queued === 0;

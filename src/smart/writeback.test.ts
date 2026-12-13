@@ -417,8 +417,20 @@ describe("buildWritePackage (dry run)", () => {
     expect(med).not.toHaveProperty("medicationReference");
     expect(med).not.toHaveProperty("reportedReference");
     expect(med.reportedBoolean).toBe(true);
+    expect(med.status).toBe("active");
+    expect(med.doNotPerform).toBe(false);
     expect(med.subject).toEqual({ reference: "Patient/12724066" });
     expect(med).not.toHaveProperty("encounter");
+    expect(med).not.toHaveProperty("requester");
+    expect(med).not.toHaveProperty("id");
+    expect(med.dosageInstruction).toEqual([
+      {
+        text: "nebulized",
+        doseAndRate: [
+          { doseQuantity: { value: 2.5, unit: "mg", system: "http://unitsofmeasure.org", code: "mg" } },
+        ],
+      },
+    ]);
   });
 
   it("matches the Condition body Oracle accepted, and binds a medication to the launch encounter", () => {
@@ -489,84 +501,166 @@ describe("buildWritePackage (dry run)", () => {
       },
     );
     expect(med.encounter).toEqual({ reference: "Encounter/97953477" });
-    expect(med.requester).toEqual({ reference: "Practitioner/12742069" });
+    expect(med).not.toHaveProperty("requester");
     expect(med.medicationCodeableConcept).toEqual({
       text: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL",
     });
     expect(med.reportedBoolean).toBe(true);
     expect(med.intent).toBe("order");
-    expect(med.status).toBe("on-hold");
+    expect(med.status).toBe("active");
+    expect(med.dosageInstruction).toEqual([
+      {
+        doseAndRate: [
+          { doseQuantity: { value: 0.5, unit: "mL", system: "http://unitsofmeasure.org", code: "mL" } },
+        ],
+      },
+    ]);
   });
 
-  it("gives Oracle exactly one dose, and drops Epic fields it does not accept", () => {
+  it("shapes the Epic FLUZONE and albuterol lines to the Oracle create example", () => {
     const flu = retarget(
       {
         resourceType: "MedicationRequest",
         status: "on-hold",
         intent: "order",
-        subject: { reference: "Patient/epic" },
-        medicationReference: { display: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL" },
+        category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/medicationrequest-category", code: "outpatient" }] }],
+        medicationReference: {
+          reference: "Medication/flu",
+          display: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL",
+        },
+        subject: { reference: "Patient/epic-henry", display: "Henry" },
+        encounter: { reference: "Encounter/epic-visit", display: "Office visit" },
+        authoredOn: "2026-10-16T15:00:00Z",
+        requester: { reference: "Practitioner/epic-doc", display: "Dr Epic" },
+        courseOfTherapyType: { text: "acute" },
         dosageInstruction: [
           {
             text: "0.5 mL, Intramuscular, Once",
+            timing: { code: { text: "Once" }, repeat: { count: 1, frequency: 1, period: 1, periodUnit: "d" } },
+            route: {
+              text: "Intramuscular",
+              coding: [{ system: "http://snomed.info/sct", code: "78421000", display: "Intramuscular route" }],
+            },
             doseAndRate: [],
-            timing: { code: { text: "Once" } },
           },
         ],
+        dispenseRequest: {
+          numberOfRepeatsAllowed: 0,
+          quantity: { value: 0.5, unit: "mL" },
+          expectedSupplyDuration: { value: 1, unit: "day", system: "http://unitsofmeasure.org", code: "d" },
+        },
       },
       "Patient/12724066",
       undefined,
-      { encounter: "97953477" },
+      { encounter: "97953477", practitioner: "Practitioner/12742069" },
     );
-    expect(flu.dosageInstruction).toEqual([{ text: "0.5 mL, Intramuscular, Once" }]);
-    expect(flu.encounter).toEqual({ reference: "Encounter/97953477" });
+    expect(flu).toEqual({
+      resourceType: "MedicationRequest",
+      status: "active",
+      intent: "order",
+      doNotPerform: false,
+      reportedBoolean: true,
+      medicationCodeableConcept: { text: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL" },
+      subject: { reference: "Patient/12724066" },
+      encounter: { reference: "Encounter/97953477" },
+      dosageInstruction: [
+        {
+          text: "0.5 mL, Intramuscular, Once",
+          timing: { repeat: { count: 1 } },
+          route: { coding: [{ system: "http://snomed.info/sct", code: "78421000" }] },
+        },
+      ],
+      dispenseRequest: {
+        numberOfRepeatsAllowed: 0,
+        quantity: { value: 0.5, system: "http://unitsofmeasure.org", code: "mL" },
+      },
+    });
 
     const albuterol = retarget(
       {
         resourceType: "MedicationRequest",
-        status: "on-hold",
+        status: "active",
         intent: "order",
-        subject: { reference: "Patient/epic" },
-        medicationCodeableConcept: { text: "albuterol (PROVENTIL) (2.5 MG/3ML) 0.083% nebulizer solution" },
-        category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/medicationrequest-category", code: "community" }] }],
-        courseOfTherapyType: { text: "continuous" },
-        dispenseRequest: { numberOfRepeatsAllowed: 3 },
+        subject: { reference: "Patient/epic-kyle", display: "Kyle" },
+        medicationCodeableConcept: {
+          text: "albuterol (PROVENTIL) 2.5 MG/3ML 0.083% nebulizer solution",
+          coding: [
+            {
+              system: "http://www.nlm.nih.gov/research/umls/rxnorm",
+              code: "630208",
+              display: "albuterol 0.83 MG/ML Inhalation Solution",
+            },
+            { system: "urn:oid:2.16.840.1.113883.6.88", code: "630208" },
+            { system: "http://hl7.org/fhir/sid/ndc", code: "0085-1132-01" },
+          ],
+        },
+        category: [{ text: "Community" }],
+        authoredOn: "2026-10-16",
+        requester: { reference: "Practitioner/epic-doc" },
+        courseOfTherapyType: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/medicationrequest-course-of-therapy", code: "continuous" }] },
         extension: [{ url: "http://epic.test/ext", valueString: "x" }],
         dosageInstruction: [
           {
-            text: "2.5 mg nebulized",
-            additionalInstruction: [{ text: "via nebulizer" }],
-            timing: { code: { text: "Q6H" }, repeat: { frequency: 4, period: 1, periodUnit: "d" } },
+            text: "2.5 mg inhaled via nebulizer",
+            additionalInstruction: [{ text: "via nebulizer", coding: [{ display: "via nebulizer" }] }],
+            timing: {
+              repeat: { frequency: 4, period: 1, periodUnit: "d" },
+              code: {
+                text: "Q6H",
+                coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-GTSAbbreviation", code: "Q6H", display: "Q6H" }],
+              },
+            },
             asNeededBoolean: false,
-            route: { text: "Nebulization", coding: [{ system: "http://snomed.info/sct", code: "447694001" }] },
+            route: {
+              text: "Respiratory tract",
+              coding: [{ system: "http://snomed.info/sct", code: "447694001", display: "Respiratory tract route" }],
+            },
             doseAndRate: [
               { type: { text: "ordered" }, doseQuantity: { value: 2.5, unit: "mg" } },
-              { rateQuantity: { value: 1, unit: "mL" } },
+              { rateQuantity: { value: 3, unit: "mL" } },
             ],
           },
         ],
+        dispenseRequest: { numberOfRepeatsAllowed: 3, quantity: { value: 75, unit: "mL" } },
       },
       "Patient/12724066",
       undefined,
       { encounter: "Encounter/97953477", practitioner: "Practitioner/12742069" },
     );
-    expect(albuterol).not.toHaveProperty("category");
-    expect(albuterol).not.toHaveProperty("courseOfTherapyType");
-    expect(albuterol).not.toHaveProperty("dispenseRequest");
-    expect(albuterol).not.toHaveProperty("extension");
-    expect(albuterol.dosageInstruction).toEqual([
-      {
-        text: "2.5 mg nebulized",
-        asNeededBoolean: false,
-        route: { text: "Nebulization", coding: [{ system: "http://snomed.info/sct", code: "447694001" }] },
-        doseAndRate: [
-          {
-            doseQuantity: { value: 2.5, unit: "mg", system: "http://unitsofmeasure.org", code: "mg" },
-          },
-        ],
+    expect(albuterol).toEqual({
+      resourceType: "MedicationRequest",
+      status: "active",
+      intent: "order",
+      doNotPerform: false,
+      reportedBoolean: true,
+      medicationCodeableConcept: {
+        coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "630208" }],
+        text: "albuterol (PROVENTIL) 2.5 MG/3ML 0.083% nebulizer solution",
       },
-    ]);
-    expect(albuterol.requester).toEqual({ reference: "Practitioner/12742069" });
+      subject: { reference: "Patient/12724066" },
+      encounter: { reference: "Encounter/97953477" },
+      dosageInstruction: [
+        {
+          text: "2.5 mg inhaled via nebulizer",
+          additionalInstruction: [{ text: "via nebulizer" }],
+          timing: {
+            code: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-GTSAbbreviation", code: "Q6H" }] },
+          },
+          route: { coding: [{ system: "http://snomed.info/sct", code: "447694001" }] },
+          doseAndRate: [
+            { doseQuantity: { value: 2.5, unit: "mg", system: "http://unitsofmeasure.org", code: "mg" } },
+          ],
+        },
+      ],
+      dispenseRequest: {
+        numberOfRepeatsAllowed: 3,
+        quantity: { value: 75, system: "http://unitsofmeasure.org", code: "mL" },
+      },
+    });
+    expect(albuterol).not.toHaveProperty("requester");
+    expect(albuterol).not.toHaveProperty("category");
+    expect(JSON.stringify(albuterol)).not.toContain("frequency");
+    expect(JSON.stringify(albuterol)).not.toContain("ndc");
   });
 });
 
