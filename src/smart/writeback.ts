@@ -69,7 +69,35 @@ function referenceType(reference: string): string | null {
  * its display. The outside chart's encounters, practitioners, and medications do not exist on the target server.
  * A contained reference (`#id`) stays, because it points inside this resource.
  */
-export function retarget(resource: Json, patientRef: string, keepId?: string): Json {
+/** The launching chart: encounter and practitioner that exist on the target EHR. */
+export type ChartContext = {
+  /** SMART encounter id, `Encounter/{id}`, or an absolute reference on the launching server. */
+  encounter?: string | null;
+  /** `fhirUser` of the logged-in practitioner. */
+  practitioner?: string | null;
+};
+
+/** `97953477` or `.../Encounter/97953477` → `Encounter/97953477`. Bare ids are only accepted for Encounter. */
+export function asTypeRef(value: string | null | undefined, type: string): string | null {
+  if (!value?.trim()) return null;
+  const raw = value.trim();
+  if (new RegExp(`^${type}/[^/]+$`).test(raw)) return raw;
+  try {
+    const id = new RegExp(`/${type}/([^/]+)$`).exec(new URL(raw).pathname)?.[1];
+    if (id) return `${type}/${id}`;
+  } catch {
+    // not an absolute URL
+  }
+  if (type === "Encounter" && /^[A-Za-z0-9\-.]{1,64}$/.test(raw)) return `Encounter/${raw}`;
+  return null;
+}
+
+export function retarget(
+  resource: Json,
+  patientRef: string,
+  keepId?: string,
+  chart?: ChartContext,
+): Json {
   const walk = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(walk);
     if (typeof node !== "object" || node === null) return node;
@@ -90,30 +118,41 @@ export function retarget(resource: Json, patientRef: string, keepId?: string): J
   const { id: _id, meta: _meta, ...rest } = resource;
   void _id;
   void _meta;
-  const out = scrubOutbound(sanitizeCodings(walk(rest) as Json));
+  const out = scrubOutbound(sanitizeCodings(walk(rest) as Json), chart);
   return keepId ? { resourceType: resource.resourceType, id: keepId, ...out } : out;
 }
 
 /**
- * Oracle rejects a note author whose reference was stripped, a Medication reference, and a blank
- * `reported` choice. Outside medications are documented (`reportedBoolean: true`) and named with a
- * codeable concept: the reference display, or the contained Medication's code.
+ * A Condition create Oracle accepted had no note. A note whose author reference was stripped (Epic
+ * practitioner, display only) makes the resource store return HTTP 500, so those notes are omitted.
+ * Medications are documented on the launch encounter, requested by the logged-in practitioner.
  */
-function scrubOutbound(resource: Json): Json {
+function scrubOutbound(resource: Json, chart?: ChartContext): Json {
   if (Array.isArray(resource.note)) {
-    resource.note = resource.note.map((item) => {
-      if (typeof item !== "object" || item === null) return item;
+    const notes = resource.note.flatMap((item) => {
+      if (typeof item !== "object" || item === null) return [];
       const note = { ...(item as Json) };
       const author = note.authorReference;
-      const reference =
-        author && typeof author === "object" ? (author as Json).reference : undefined;
-      if (typeof reference !== "string" || !reference.trim()) delete note.authorReference;
-      if (typeof note.authorString === "string" && !note.authorString.trim()) delete note.authorString;
-      return note;
+      const reference = author && typeof author === "object" ? (author as Json).reference : undefined;
+      if (typeof reference !== "string" || !reference.trim()) return [];
+      return [note];
     });
+    if (notes.length) resource.note = notes;
+    else delete resource.note;
   }
   if (resource.resourceType !== "MedicationRequest" && resource.resourceType !== "MedicationStatement")
     return resource;
+  const encounter = referenceOf(resource.encounter) ?? asTypeRef(chart?.encounter, "Encounter");
+  if (encounter) resource.encounter = { reference: encounter };
+  else delete resource.encounter;
+  const requester =
+    referenceOf(resource.requester) ??
+    asTypeRef(chart?.practitioner, "Practitioner") ??
+    asTypeRef(chart?.practitioner, "PractitionerRole");
+  if (requester) resource.requester = { reference: requester };
+  else delete resource.requester;
+  if (typeof resource.intent !== "string" || !resource.intent.trim()) resource.intent = "order";
+  if (typeof resource.status !== "string" || !resource.status.trim()) resource.status = "active";
   const concept = medicationConcept(resource);
   if (concept) resource.medicationCodeableConcept = concept;
   delete resource.medicationReference;
@@ -122,7 +161,32 @@ function scrubOutbound(resource: Json): Json {
     reported && typeof reported === "object" ? (reported as Json).reference : undefined;
   if (typeof reportedRef !== "string" || !reportedRef.trim()) delete resource.reportedReference;
   if (typeof resource.reportedBoolean !== "boolean") resource.reportedBoolean = true;
+  fillDose(resource);
   return resource;
+}
+
+function fillDose(resource: Json): void {
+  if (!Array.isArray(resource.dosageInstruction)) return;
+  for (const dose of resource.dosageInstruction) {
+    if (typeof dose !== "object" || dose === null) continue;
+    const rates = (dose as Json).doseAndRate;
+    if (!Array.isArray(rates)) continue;
+    for (const rate of rates) {
+      if (typeof rate !== "object" || rate === null) continue;
+      const quantity = (rate as Json).doseQuantity;
+      if (typeof quantity !== "object" || quantity === null) continue;
+      const qty = quantity as Json;
+      if (typeof qty.value !== "number" || typeof qty.system === "string") continue;
+      qty.system = "http://unitsofmeasure.org";
+      if (typeof qty.unit === "string" && typeof qty.code !== "string") qty.code = qty.unit;
+    }
+  }
+}
+
+function referenceOf(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const reference = (value as Json).reference;
+  return typeof reference === "string" && reference.trim() ? reference.trim() : null;
 }
 
 function medicationConcept(resource: Json): Json | null {
@@ -393,8 +457,11 @@ export function buildWritePackage(input: {
   capability: CapabilitySummary | null;
   fhirPatientId: string;
   now: Date;
+  encounter?: string | null;
+  practitioner?: string | null;
 }): WritePackage {
   const patientRef = `Patient/${input.fhirPatientId}`;
+  const chart: ChartContext = { encounter: input.encounter, practitioner: input.practitioner };
   const candidates: WriteCandidate[] = [];
   const entry: WritePackage["bundle"]["entry"] = [];
   for (const it of input.items) {
@@ -435,9 +502,9 @@ export function buildWritePackage(input: {
         update
           ? {
               request: { method: "PUT", url: `${type}/${it.current!.fhirId}` },
-              resource: retarget(body, patientRef, it.current!.fhirId),
+              resource: retarget(body, patientRef, it.current!.fhirId, chart),
             }
-          : { request: { method: "POST", url: type }, resource: retarget(body, patientRef) },
+          : { request: { method: "POST", url: type }, resource: retarget(body, patientRef, undefined, chart) },
       );
   }
   return {

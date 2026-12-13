@@ -208,4 +208,21 @@ describe("commit accepted lines", () => {
     expect(put).not.toContain("authorReference");
     expect(result.results[0]).toMatchObject({ ok: true, status: 200 });
   });
+
+  it("does not post a medication that has no encounter on the launching chart", async () => {
+    const result = await postAcceptedWrites({
+      iss,
+      token: "tok",
+      entries: [
+        {
+          request: { method: "POST", url: "MedicationRequest" },
+          resource: { resourceType: "MedicationRequest", medicationCodeableConcept: { text: "albuterol" } },
+        },
+      ],
+      fetchFn: (async () => new Response(null, { status: 201 })) as unknown as typeof fetch,
+      resolve,
+    });
+    expect(result).toMatchObject({ sent: 0, queued: 1 });
+    expect(result.results[0]?.error).toMatch(/no encounter/);
+  });
 });

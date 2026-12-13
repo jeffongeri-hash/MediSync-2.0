@@ -397,7 +397,7 @@ describe("buildWritePackage (dry run)", () => {
       },
       "Patient/12724066",
     );
-    expect(condition.note).toEqual([{ text: "Started overnight" }]);
+    expect(condition).not.toHaveProperty("note");
     expect(JSON.stringify(condition)).not.toContain("authorReference");
 
     const med = retarget(
@@ -418,6 +418,84 @@ describe("buildWritePackage (dry run)", () => {
     expect(med).not.toHaveProperty("reportedReference");
     expect(med.reportedBoolean).toBe(true);
     expect(med.subject).toEqual({ reference: "Patient/12724066" });
+    expect(med).not.toHaveProperty("encounter");
+  });
+
+  it("matches the Condition body Oracle accepted, and binds a medication to the launch encounter", () => {
+    const created = retarget(
+      {
+        resourceType: "Condition",
+        subject: { reference: "Patient/epic-anna", display: "Cadence, Anna" },
+        category: [
+          {
+            text: "Problem List Item",
+            coding: [
+              {
+                code: "problem-list-item",
+                system: "http://terminology.hl7.org/CodeSystem/condition-category",
+                display: "Problem List Item",
+              },
+            ],
+          },
+        ],
+        recorder: { display: "Provider Maks Revelle" },
+        recordedDate: "2026-10-16",
+        onsetDateTime: "2026-10-16",
+        code: {
+          text: "Lumbar and sacral arthritis",
+          coding: [{ system: "http://snomed.info/sct", code: "61203005", display: "LUMBAR AND/OR SACRAL ARTHRITIS" }],
+        },
+        clinicalStatus: {
+          text: "Active",
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active", display: "Active" }],
+        },
+        verificationStatus: {
+          text: "Confirmed",
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        },
+        note: [
+          {
+            text: "From the outside chart",
+            authorReference: { reference: "Practitioner/epic-author", display: "Dr Epic" },
+          },
+        ],
+      },
+      "Patient/12724066",
+    );
+    expect(created).not.toHaveProperty("note");
+    expect(created.recorder).toEqual({ display: "Provider Maks Revelle" });
+    expect(created.subject).toEqual({ reference: "Patient/12724066", display: "Cadence, Anna" });
+    expect(created.onsetDateTime).toBe("2026-10-16");
+
+    const med = retarget(
+      {
+        resourceType: "MedicationRequest",
+        status: "on-hold",
+        intent: "order",
+        subject: { reference: "Patient/epic" },
+        medicationReference: {
+          reference: "Medication/flu",
+          display: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL",
+        },
+        encounter: { reference: "Encounter/epic-visit", display: "Office visit" },
+        requester: { reference: "Practitioner/epic-doc", display: "Dr Epic" },
+        dosageInstruction: [{ doseAndRate: [{ doseQuantity: { value: 0.5, unit: "mL" } }] }],
+      },
+      "Patient/12724066",
+      undefined,
+      {
+        encounter: "97953477",
+        practitioner: "https://fhir-ehr-code.cerner.com/r4/tenant/Practitioner/12742069",
+      },
+    );
+    expect(med.encounter).toEqual({ reference: "Encounter/97953477" });
+    expect(med.requester).toEqual({ reference: "Practitioner/12742069" });
+    expect(med.medicationCodeableConcept).toEqual({
+      text: "influenza virus trivalent vaccine (FLUZONE) injection 0.5 mL",
+    });
+    expect(med.reportedBoolean).toBe(true);
+    expect(med.intent).toBe("order");
+    expect(med.status).toBe("on-hold");
   });
 });
 

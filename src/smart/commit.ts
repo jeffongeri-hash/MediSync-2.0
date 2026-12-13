@@ -37,6 +37,15 @@ export type WriteReport = { sent: number; queued: number; results: WriteOutcome[
 
 const typeOf = (resource: Json) => (typeof resource.resourceType === "string" ? resource.resourceType : "Resource");
 
+function hasReference(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Json).reference === "string" &&
+    (value as Json).reference !== ""
+  );
+}
+
 function createdId(location: string | null): string | null {
   if (!location) return null;
   try {
@@ -130,6 +139,19 @@ export async function postAcceptedWrites(input: {
     const url = new URL(entry.request.url, base).href;
     if (!onServer(url, input.iss)) {
       results.push(outcome(entry, { error: "url is not on the launching server" }));
+      continue;
+    }
+    if (
+      entry.request.method === "POST" &&
+      entry.resource.resourceType === "MedicationRequest" &&
+      !hasReference(entry.resource.encounter)
+    ) {
+      results.push(
+        outcome(entry, {
+          error:
+            "Oracle requires Encounter/{id} on a medication. This launch has no encounter, and no encounter was read for this patient.",
+        }),
+      );
       continue;
     }
     try {
@@ -232,6 +254,8 @@ export function writesFor(input: {
   capability: CapabilitySummary | null;
   fhirPatientId: string;
   now: Date;
+  encounter?: string | null;
+  practitioner?: string | null;
 }): WriteEntry[] {
   const pkg = buildWritePackage(input);
   return pkg.bundle.entry.map((entry) => {

@@ -188,12 +188,25 @@ export async function commitAccepted(formData: FormData) {
   }
   const capability =
     ((session.fetchSummary ?? {}) as { capability?: CapabilitySummary | null }).capability ?? null;
+  const db = getDb();
+  const encounter =
+    session.encounterId ??
+    (
+      await db.canonicalResource.findFirst({
+        where: { patientId, resourceType: "Encounter", duplicateOfId: null },
+        orderBy: { sourceDate: "desc" },
+        select: { fhirId: true },
+      })
+    )?.fhirId ??
+    null;
   const entries = writesFor({
     runId,
-    items: await loadWriteItems(getDb(), runId),
+    items: await loadWriteItems(db, runId),
     capability,
     fhirPatientId: session.fhirPatientId,
     now: new Date(),
+    encounter,
+    practitioner: session.fhirUser,
   });
   const result = await postAcceptedWrites({
     iss: session.iss,
