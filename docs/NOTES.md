@@ -159,6 +159,11 @@ build container's network policy. Re-check when those hosts are reachable, and n
   tx.fhir.org rejects this jar's `cache-id` parameter, so a missing BCP-13 mime check is not a failure.
   Any other error is. The UMLS-licensed SNOMED to ICD-10-CM map is still not vendored.
 
+## Outside-note filing (2026-12-13)
+- Epic DocumentReference.Create (Clinical Notes), https://fhir.epic.com/Specifications?api=1046 : the page loads, but the element tables are client-rendered and came back empty from this environment. A secondary write-up (https://nirmitee.io/blog/fhir-documentreference-clinical-notes-epic-oracle-athenahealth/, fetched 2026-12-13) matches the requested rules: one `text/plain` attachment, `docStatus` preliminary or final, supported LOINC type, `context.encounter` required, 201 + Location, no PDF and no Binary.Create. The app sends preliminary text/plain only.
+- Oracle create, https://docs.oracle.com/en/industries/health/millennium-platform-apis/mfrap/op-documentreference-post.html (fetched 2026-12-13): one content entry; `application/pdf` or `text/plain;charset=utf-8` and the other listed MIME types; provider access requires `docStatus: final`, a single author who is the logged-in Practitioner, and no authenticator; type is LOINC or Code Set 72, not both; `context.encounter` is one reference; `context.period.end` is required and every date needs a time. Unsupported fields are ignored. The app sends the original PDF as that single attachment.
+- Local OCR: `tesseract` TSV confidence is the mean of word rows (`conf` >= 0). A page under 70 is flagged. Missing `tesseract` or `pdftoppm` returns a fixed message and does not call a cloud service.
+
 ## Transfer usability, first slice (2026-12-09)
 - Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
   (open mapping issues; provider resolve or ignore). Uploads are rate-limited and audited. Remote transfer targets

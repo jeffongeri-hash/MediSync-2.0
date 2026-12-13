@@ -30,9 +30,24 @@ const smartEnv: Record<string, string> = {
   DEMO_MODE: process.env.DEMO_MODE ?? "1",
   SESSION_SECRET: process.env.SESSION_SECRET || randomBytes(32).toString("base64"),
 };
+// Same list as READ_TYPES in src/smart/config.ts, plus DocumentReference write so the note flow can file.
+const MOCK_SCOPES = [
+  "Patient",
+  "Condition",
+  "MedicationRequest",
+  "Medication",
+  "AllergyIntolerance",
+  "Immunization",
+  "DocumentReference",
+  "Encounter",
+]
+  .map((type) => `patient/${type}.read`)
+  .concat("patient/DocumentReference.write")
+  .join(" ");
 for (const m of mocks) {
   smartEnv[`SMART_${m.name.toUpperCase()}_ISS`] = `http://127.0.0.1:${m.port}/fhir`;
   smartEnv[`SMART_${m.name.toUpperCase()}_CLIENT_ID`] = m.clientId;
+  smartEnv[`SMART_${m.name.toUpperCase()}_SCOPE`] = MOCK_SCOPES;
 }
 // The second mock also plays the receiving EHR for transfers (Phase 7).
 Object.assign(smartEnv, {

@@ -14,7 +14,13 @@ documentation where it differs, and note the difference in docs/NOTES.md.
 - FHIR R4. Public client (PKCE S256, no client secret). Online access is enough; MediSync does not ask for refresh tokens.
 - SMART launch URI: `http://localhost:3000/smart/launch`. Redirect URI: `http://localhost:3000/smart/callback` (the
   same one Epic's registration uses; it must match `SMART_REDIRECT_URI` exactly).
-- Read access: Patient, Condition, MedicationRequest, Medication, AllergyIntolerance, Encounter. No write access.
+- Scopes: a Provider app uses `user/<Type>.crus` (see the `oracle-secure` preset), including Encounter and
+  DocumentReference. `user/DocumentReference.crus` covers create. If the console granted only
+  `user/DocumentReference.write`, set `SMART_ORACLE_SCOPE` to the granted list including that scope.
+- DocumentReference create (https://docs.oracle.com/en/industries/health/millennium-platform-apis/mfrap/op-documentreference-post.html)
+  takes one attachment. MediSync sends the original PDF (`application/pdf`). `docStatus` must be `final` for a
+  provider, the single `author` must be the logged-in Practitioner, `authenticator` is omitted, `type` is LOINC
+  only (not also Code Set 72), and `context` has one encounter plus `period.end` with a time.
 - Copy the client id, and the FHIR base URL (iss) the console shows for the sandbox tenant.
 
 ## 2. Configure and start

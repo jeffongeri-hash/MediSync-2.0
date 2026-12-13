@@ -19,6 +19,8 @@ export const RULES = {
   review: { name: "review", limit: 60, windowSec: 60 },
   decide: { name: "decide", limit: 60, windowSec: 60 },
   writeback: { name: "writeback", limit: 60, windowSec: 60 },
+  noteUpload: { name: "note-upload", limit: 10, windowSec: 60 },
+  noteFile: { name: "note-file", limit: 10, windowSec: 60 },
   auditExport: { name: "audit-export", limit: 5, windowSec: 60 },
 } satisfies Record<string, Rule>;
 

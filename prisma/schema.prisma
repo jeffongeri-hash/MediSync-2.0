@@ -81,6 +81,7 @@ model Patient {
   reconciliationRuns ReconciliationRun[] @relation("RunPatient")
   incomingRuns       ReconciliationRun[] @relation("RunIncomingPatient")
   smartSessions      SmartSession[]
+  outsideNotes       OutsideNote[]
 
   @@unique([sourceSystem, sourcePatientId])
   @@map("patients")
@@ -450,6 +451,34 @@ model SmartSession {
 
   @@index([expiresAt])
   @@map("smart_sessions")
+}
+
+/// A scanned outside note for the launched patient. PDF bytes and the extracted text are sealed.
+/// `pages` holds per-page method and confidence only (no words). Nothing here is sent until the provider files it.
+model OutsideNote {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  patientId   String   @map("patient_id") @db.Uuid
+  filename    String
+  byteSize    Int      @map("byte_size")
+  sha256      String
+  /// enc:<keyId>:<sealed base64 of the PDF>, or the base64 itself when DATA_KEYS is unset in development.
+  pdfEnc      String   @map("pdf_enc")
+  extractEnc  String   @map("extract_enc")
+  noteEnc     String   @map("note_enc")
+  pages       Json
+  noteType    String   @map("note_type")
+  encounterId String?  @map("encounter_id")
+  /// draft | filed | failed
+  status      String   @default("draft")
+  /// Last file attempt: HTTP status, ids, read-back, OperationOutcome text. No note body.
+  fileResult  Json?    @map("file_result")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId, createdAt])
+  @@map("outside_notes")
 }
 
 /// Phase 6 roles. VIEWER reads; PROVIDER also decides, writes back and transfers; ADMIN also exports the audit log.

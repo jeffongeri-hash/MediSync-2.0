@@ -239,6 +239,23 @@ export default async function SmartPage({
             ) : null}
           </section>
 
+          <section aria-labelledby="note-h">
+            <h2 id="note-h">File an outside note</h2>
+            <p className="section-lede">
+              Upload a scanned PDF from another clinic. You review the extracted text beside the
+              note, choose the type and encounter, then file it into this chart.
+            </p>
+            {canRun ? (
+              <p>
+                <Link className="button" href="/smart/note">
+                  File an outside note
+                </Link>
+              </p>
+            ) : (
+              <p className="notice">Filing a note needs the provider role.</p>
+            )}
+          </section>
+
           <section aria-labelledby="write-h">
             <h2 id="write-h">Write-back the server declares</h2>
             {fetchSummary.capability ? (

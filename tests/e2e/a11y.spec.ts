@@ -72,11 +72,16 @@ test("reconcile review and edit pages", async ({ page }) => {
 test("SMART pages: not launched, an error, and the launched patient", async ({ page, baseURL }) => {
   await page.goto("/smart");
   await audit(page, "/smart (not launched)");
+  await page.goto("/smart/note");
+  await audit(page, "/smart/note (not launched)");
   await page.goto("/smart?error=forbidden");
   await audit(page, "/smart?error");
   await page.goto(`${MOCK}/ehr/launch?app=${encodeURIComponent(`${baseURL}/smart/launch`)}`);
   await expect(page).toHaveURL(/\/smart$/);
   await audit(page, "/smart (launched)");
+  await page.goto("/smart/note");
+  await audit(page, "/smart/note (launched)");
+  await page.goto("/smart");
   await page.getByRole("button", { name: "Start reconciliation" }).click();
   await expect(page).toHaveURL(/\/reconcile\/[0-9a-f-]{36}$/);
   await audit(page, "/reconcile/[patientId] (launched)");

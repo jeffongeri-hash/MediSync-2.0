@@ -34,6 +34,8 @@ jobs:
       - name: Per-run data key (encryption at rest is exercised; never stored)
         run: echo "DATA_KEYS=ci:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
+      - name: Local OCR tools (tesseract and poppler; no cloud OCR)
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr poppler-utils
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm db:deploy
