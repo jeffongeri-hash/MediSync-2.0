@@ -1,6 +1,7 @@
 // Dry-run write-back for a launched patient: what the accepted and edited lines would write to the EHR, and by which
 // path, given the CapabilityStatement read at launch. Nothing is sent.
 import { getDb } from "@/db";
+import { contractedWritesEnabled, profileForIss } from "@/ehr/profile";
 import type { CapabilitySummary } from "@/smart/capability";
 import type { SmartSession } from "@/smart/session";
 import { buildWritePackage, loadWriteItems } from "@/smart/writeback";
@@ -17,17 +18,23 @@ export async function WriteBack({
 }) {
   const capability =
     ((session.fetchSummary ?? {}) as { capability?: CapabilitySummary | null }).capability ?? null;
+  const vendor = profileForIss(session.iss);
   const pkg = buildWritePackage({
     runId,
     items: await loadWriteItems(getDb(), runId),
     capability,
     fhirPatientId: session.fhirPatientId ?? "",
     now: new Date(),
+    iss: session.iss,
+    allowContractedWrites: contractedWritesEnabled(),
+    encounter: session.encounterId,
+    practitioner: session.fhirUser,
   });
   const viaFhir = pkg.candidates.filter((c) => c.path === "fhir").length;
   return (
     <section aria-labelledby="writeback-h">
       <h2 id="writeback-h">Write-back</h2>
+      {vendor.uiNote ? <p className="notice">{vendor.uiNote}</p> : null}
       <form action={commitAccepted}>
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="runId" value={runId} />

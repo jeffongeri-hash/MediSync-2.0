@@ -1,7 +1,8 @@
 // SMART on FHIR launch settings (Phase 5). Parsed only when a launch route runs, so the rest of the app needs none of
 // them. Errors name the variables, never their values.
 import { z } from "zod";
-import { sandboxPreset } from "@/smart/presets";
+import { profileForIss, sandboxMeta } from "@/ehr/profile";
+import { SANDBOX_PRESETS, sandboxPreset } from "@/smart/presets";
 
 /** Resource types read at launch. Scopes and the record fetch both come from this list. */
 export const READ_TYPES = [
@@ -100,7 +101,7 @@ export function smartServers(env: Record<string, string | undefined> = process.e
       const presetId = blank(env[serverVar(name, "PRESET")]);
       const preset = sandboxPreset(presetId);
       if (presetId && !preset)
-        missing.push(`${serverVar(name, "PRESET")} (epic, oracle-secure, oracle-open, smart)`);
+        missing.push(`${serverVar(name, "PRESET")} (${Object.keys(SANDBOX_PRESETS).join(", ")})`);
       return {
         name,
         iss: iss(serverVar(name, "ISS"), blank(env[serverVar(name, "ISS")]) ?? preset?.iss),
@@ -163,21 +164,21 @@ export function serverByName(
   return name ? (cfg.servers.find((s) => s.name === name.trim().toLowerCase()) ?? null) : null;
 }
 
-/** Known public sandboxes. Hosts are from memory (unverified, docs/NOTES.md); anything else is smart:<host[:port]>. */
-const SANDBOXES: Record<string, { source: string; label: string }> = {
-  "fhir.epic.com": { source: "epic-sandbox", label: "Epic sandbox" },
-  "fhir-ehr-code.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
-  "fhir-open.cerner.com": { source: "oracle-sandbox", label: "Oracle Health sandbox" },
-};
-
-/** Source system for rows read from a SMART server: "epic-sandbox", "oracle-sandbox", else smart:<host[:port]>. */
+/**
+ * Source system for rows read from a SMART server. Known sandbox hosts keep a stable id
+ * ("epic-sandbox", "oracle-sandbox", "ecw-sandbox", "veradigm-sandbox"). Any other host is
+ * smart:<host[:port]>, including a customer's own Epic or Oracle tenant, so two tenants do not share a key.
+ */
 export function sourceSystemFor(iss: string): string {
   const u = new URL(iss);
-  return SANDBOXES[u.hostname]?.source ?? `smart:${u.host}`;
+  return sandboxMeta(u.hostname)?.source ?? `smart:${u.host}`;
 }
 
-/** Human label for the launch banner: the sandbox's name, else the host. */
+/** Human label for the launch banner: the sandbox's name, else the vendor, else the host. */
 export function serverLabel(iss: string): string {
   const u = new URL(iss);
-  return SANDBOXES[u.hostname]?.label ?? u.host;
+  const known = sandboxMeta(u.hostname);
+  if (known) return known.label;
+  const profile = profileForIss(iss);
+  return profile.id === "generic" ? u.host : profile.label;
 }

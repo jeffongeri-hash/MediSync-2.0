@@ -9,6 +9,7 @@ import { requestSession, userOf } from "@/security/access";
 import { guarded } from "@/http";
 import { limitRequest, RULES } from "@/security/ratelimit";
 import { allows, Role } from "@/security/roles";
+import { contractedWritesEnabled } from "@/ehr/profile";
 import { buildWritePackage, loadWriteItems } from "@/smart/writeback";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,8 @@ export const GET = guarded(
       capability,
       fhirPatientId: session.fhirPatientId ?? "",
       now: new Date(),
+      iss: session.iss,
+      allowContractedWrites: contractedWritesEnabled(),
       encounter: session.encounterId,
       practitioner: session.fhirUser,
     });

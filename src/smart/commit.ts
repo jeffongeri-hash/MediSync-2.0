@@ -1,16 +1,11 @@
 // Sends accepted reconcile lines to the launching EHR. Each line keeps its HTTP status, Location, and
 // OperationOutcome text. A missing token or a refused write leaves that line in the export package.
+import { profileForIss } from "@/ehr/profile";
+import { ifMatchHeader } from "@/ehr/shape";
+import { safeFetch, type ResolveFn } from "@/security/net";
 import type { CapabilitySummary } from "@/smart/capability";
 import { onServer } from "@/smart/fetch";
-import { safeFetch, type ResolveFn } from "@/security/net";
-import {
-  buildWritePackage,
-  ifMatchHeader,
-  mergeForUpdate,
-  oracleAllergyUpdate,
-  sanitizeCodings,
-  type WriteItem,
-} from "@/smart/writeback";
+import { buildWritePackage, type WriteCandidate, type WriteItem } from "@/smart/writeback";
 
 type Json = Record<string, unknown>;
 
@@ -35,7 +30,8 @@ export type WriteOutcome = {
 
 export type WriteReport = { sent: number; queued: number; results: WriteOutcome[] };
 
-const typeOf = (resource: Json) => (typeof resource.resourceType === "string" ? resource.resourceType : "Resource");
+const typeOf = (resource: Json) =>
+  typeof resource.resourceType === "string" ? resource.resourceType : "Resource";
 
 function hasReference(value: unknown): boolean {
   return (
@@ -67,11 +63,16 @@ function issueText(issue: {
   const diagnostics = typeof issue.diagnostics === "string" ? issue.diagnostics.trim() : "";
   const detail = typeof issue.details?.text === "string" ? issue.details.text.trim() : "";
   const expression = Array.isArray(issue.expression)
-    ? issue.expression.filter((item): item is string => typeof item === "string" && item.trim().length > 0).join(", ")
+    ? issue.expression
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .join(", ")
     : "";
   const generic = (value: string) => /^(invalid request|bad request|error|invalid)$/i.test(value);
-  const primary = [diagnostics, detail].find((value) => value && !generic(value)) || diagnostics || detail;
-  return [primary, expression && expression !== primary ? expression : ""].filter(Boolean).join(" — ");
+  const primary =
+    [diagnostics, detail].find((value) => value && !generic(value)) || diagnostics || detail;
+  return [primary, expression && expression !== primary ? expression : ""]
+    .filter(Boolean)
+    .join(" — ");
 }
 
 function outcomeText(body: string, status: number): string {
@@ -81,20 +82,28 @@ function outcomeText(body: string, status: number): string {
     const json = JSON.parse(trimmed) as {
       message?: unknown;
       resourceType?: unknown;
-      issue?: { diagnostics?: unknown; code?: unknown; details?: { text?: unknown }; expression?: unknown }[];
+      issue?: {
+        diagnostics?: unknown;
+        code?: unknown;
+        details?: { text?: unknown };
+        expression?: unknown;
+      }[];
     };
     if (json.resourceType === "OperationOutcome" && Array.isArray(json.issue)) {
-        const parts = json.issue.map(issueText).filter(Boolean);
+      const parts = json.issue.map(issueText).filter(Boolean);
       if (parts.length) return parts.join("; ").slice(0, 400);
     }
-    if (typeof json.message === "string" && json.message.trim()) return json.message.trim().slice(0, 400);
+    if (typeof json.message === "string" && json.message.trim())
+      return json.message.trim().slice(0, 400);
   } catch {
     // not JSON
   }
   return `HTTP ${status}`;
 }
 
-async function describeResponse(res: Response): Promise<{ location: string | null; error: string | null }> {
+async function describeResponse(
+  res: Response,
+): Promise<{ location: string | null; error: string | null }> {
   const location = res.headers.get("location");
   if (res.ok) return { location, error: null };
   const text = await res.text().catch(() => "");
@@ -212,7 +221,7 @@ async function prepare(
   url: string,
   token: string,
   host: string,
-  input: { fetchFn?: typeof fetch; resolve?: ResolveFn },
+  input: { iss: string; fetchFn?: typeof fetch; resolve?: ResolveFn },
 ): Promise<{ resource: Json; ifMatch: string | null }> {
   if (entry.request.method !== "PUT") return { resource: entry.resource, ifMatch: null };
   const id = entry.request.url.split("/").filter(Boolean).at(-1) ?? null;
@@ -234,11 +243,7 @@ async function prepare(
       if (live && typeof live === "object") {
         const meta = live.meta as Json | undefined;
         if (typeof meta?.versionId === "string") version = meta.versionId;
-        const oracle = host === "cerner.com" || host.endsWith(".cerner.com");
-        resource =
-          oracle && (live.resourceType === "AllergyIntolerance" || entry.resource.resourceType === "AllergyIntolerance")
-            ? oracleAllergyUpdate(live, entry.resource)
-            : sanitizeCodings(mergeForUpdate(live, entry.resource));
+        resource = profileForIss(input.iss).shapeUpdate(live, entry.resource);
         if (id) resource.id = id;
       }
     }
@@ -248,19 +253,39 @@ async function prepare(
   return { resource, ifMatch: ifMatchHeader(etag, version) };
 }
 
+export type WritePlan = { entries: WriteEntry[]; held: WriteCandidate[] };
+
+export function planWrites(input: {
+  runId: string;
+  items: WriteItem[];
+  capability: CapabilitySummary | null;
+  fhirPatientId: string;
+  now: Date;
+  iss?: string;
+  allowContractedWrites?: boolean;
+  encounter?: string | null;
+  practitioner?: string | null;
+}): WritePlan {
+  const pkg = buildWritePackage(input);
+  const entries = pkg.bundle.entry.map((entry) => {
+    const id = entry.request.method === "PUT" ? entry.request.url.split("/")[1] : undefined;
+    const versionId =
+      input.items.find((item) => item.current?.fhirId === id)?.current?.versionId ?? null;
+    return { ...entry, versionId };
+  });
+  return { entries, held: pkg.candidates.filter((candidate) => candidate.path !== "fhir") };
+}
+
 export function writesFor(input: {
   runId: string;
   items: WriteItem[];
   capability: CapabilitySummary | null;
   fhirPatientId: string;
   now: Date;
+  iss?: string;
+  allowContractedWrites?: boolean;
   encounter?: string | null;
   practitioner?: string | null;
 }): WriteEntry[] {
-  const pkg = buildWritePackage(input);
-  return pkg.bundle.entry.map((entry) => {
-    const id = entry.request.method === "PUT" ? entry.request.url.split("/")[1] : undefined;
-    const versionId = input.items.find((item) => item.current?.fhirId === id)?.current?.versionId ?? null;
-    return { ...entry, versionId };
-  });
+  return planWrites(input).entries;
 }

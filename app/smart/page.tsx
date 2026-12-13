@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { recordAudit } from "@/audit";
 import { getDb } from "@/db";
+import { profileForIss } from "@/ehr/profile";
 import { RECONCILE_SOURCE } from "@/reconcile/run";
 import { RECONCILE_WRITE_TYPES, supports, type CapabilitySummary } from "@/smart/capability";
 import { serverLabel, smartServers, type SmartServer } from "@/smart/config";
@@ -77,6 +78,7 @@ export default async function SmartPage({
   const session = await currentSession();
   const db = getDb();
   const ready = session?.authorizedAt && session.patientId ? session : null;
+  const vendorNote = ready ? profileForIss(ready.iss).uiNote : undefined;
 
   const patient = ready
     ? await db.patient.findUnique({
@@ -241,6 +243,7 @@ export default async function SmartPage({
 
           <section aria-labelledby="write-h">
             <h2 id="write-h">Write-back the server declares</h2>
+            {vendorNote ? <p className="notice">{vendorNote}</p> : null}
             {fetchSummary.capability ? (
               <>
                 <p className="section-lede">
