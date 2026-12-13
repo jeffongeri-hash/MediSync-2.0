@@ -14,8 +14,15 @@ the difference in docs/NOTES.md.
 - SMART on FHIR, FHIR R4. Public client: no client secret, no JWKS (MediSync always sends PKCE S256).
 - Redirect URI: `http://localhost:3000/smart/callback` (must match `SMART_REDIRECT_URI` exactly).
 - EHR launch URL: `http://localhost:3000/smart/launch`.
-- APIs (read only): Patient read/search, Condition search (problems, encounter diagnoses, health concerns),
-  MedicationRequest search, Medication read, AllergyIntolerance search, Encounter search. No write APIs in Phase 5.
+- APIs (read): Patient read/search, Condition search (problems, encounter diagnoses, health concerns),
+  MedicationRequest search, Medication read, AllergyIntolerance search, Encounter search, DocumentReference search.
+- To file a scanned outside note, also enable **DocumentReference.Create (Clinical Notes)** R4
+  (https://fhir.epic.com/Specifications?api=1046). It accepts one `text/plain` attachment (base64), not the PDF.
+  `docStatus` is `preliminary` (unsigned, for the clinician to sign in Epic). Required: `subject`, a supported
+  LOINC `type` (11506-3, 11488-4, 34117-2, 18842-5, 28570-0, 34111-5, 34746-8), and `context.encounter` for an
+  existing encounter. The create returns 201 and a Location; there is no Binary.Create and no later FHIR update
+  of that note. Add `patient/DocumentReference.write` via `SMART_EPIC_SCOPE` (the full read list, plus that scope).
+  Leave it unset until the API is on the registration: Epic fails the launch when the scope is not granted.
 - Copy the non-production client id. Epic may take a while before a new or changed registration works.
 
 ## 2. Configure and start

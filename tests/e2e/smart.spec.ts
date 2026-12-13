@@ -110,6 +110,26 @@ test.describe.serial("SMART launch (mock server)", () => {
     await fresh.close();
   });
 
+  test("a scanned PDF is reviewed and filed onto the launched encounter", async ({ page, baseURL }) => {
+    await page.goto(`${MOCK}/ehr/launch?app=${encodeURIComponent(`${baseURL}/smart/launch`)}`);
+    await expect(page).toHaveURL(/\/smart$/);
+    await page.getByRole("link", { name: "File an outside note" }).click();
+    await expect(page).toHaveURL(/\/smart\/note$/);
+    await page
+      .getByLabel("PDF")
+      .setInputFiles("fixtures/notes/synthetic-scanned-note.pdf");
+    await page.getByRole("button", { name: "Read the PDF" }).click();
+    await expect(page).toHaveURL(/\/smart\/note\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    await expect(page.getByLabel("Extracted text")).toHaveValue(/Chief Complaint/i);
+    const note = page.getByRole("textbox", { name: "Note", exact: true });
+    await expect(note).toHaveValue(/Outside record/);
+    await expect(note).toHaveValue(/Cough for three days/i);
+    await page.getByRole("button", { name: "File note to EHR" }).click();
+    const filed = page.locator(".sent");
+    await expect(filed).toContainText("Filed");
+    await expect(filed).toContainText(/DocumentReference\/note-/);
+  });
+
   test("an iss outside the allowlist is refused before any redirect", async ({ page }) => {
     await page.goto("/smart/launch?iss=https%3A%2F%2Fevil.example%2Ffhir&launch=x");
     await expect(page).toHaveURL(/\/smart\?error=iss_not_allowed$/);

@@ -1,8 +1,9 @@
 // TEST-ONLY mock of a SMART on FHIR server: discovery, an auto-approving authorization endpoint (PKCE S256 enforced),
-// a token endpoint, a simulated EHR launcher, and a read-only FHIR API over synthetic Synthea patients. It stands in
+// a token endpoint, a simulated EHR launcher, and a FHIR API over synthetic Synthea patients. It stands in
 // for the Epic and Oracle Health sandboxes, which this build container cannot reach. Its CapabilityStatement is a
 // fixture written for tests; it says nothing about what any EHR supports. As a receiving EHR (Phase 7) it also takes
 // a FHIR transaction at POST /fhir, unauthenticated because it is a loopback test double, never a real target.
+// POST /fhir/DocumentReference stores one note when the token includes a DocumentReference write scope.
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -451,6 +452,50 @@ export async function startMockSmart(opts: MockSmartOptions): Promise<MockSmart>
     });
   }
 
+  const WRITE_SCOPES = [
+    "patient/DocumentReference.write",
+    "patient/DocumentReference.c",
+    "user/DocumentReference.write",
+    "user/DocumentReference.c",
+    "user/DocumentReference.crus",
+    "user/DocumentReference.cruds",
+    "patient/*.write",
+    "user/*.write",
+    "user/*.c",
+    "user/*.crus",
+  ];
+
+  async function createDocument(req: IncomingMessage, res: ServerResponse) {
+    const auth = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+    const t = auth ? tokens.get(auth) : undefined;
+    if (!t || t.expires < Date.now())
+      return send(res, 401, outcome("login", "missing or invalid token"));
+    const scopes = t.scope.split(/\s+/);
+    if (!WRITE_SCOPES.some((scope) => scopes.includes(scope)))
+      return send(res, 403, outcome("forbidden", "scope"));
+    let body: Resource;
+    try {
+      body = JSON.parse(await readBody(req)) as Resource;
+    } catch {
+      return send(res, 400, outcome("structure", "body is not JSON"));
+    }
+    const subject = (body.subject as { reference?: string } | undefined)?.reference;
+    if (body.resourceType !== "DocumentReference")
+      return send(res, 400, outcome("invalid", "expected a DocumentReference"));
+    if (!t.patient || subject !== `Patient/${t.patient}`)
+      return send(res, 403, outcome("forbidden", "patient compartment"));
+    const list = patients.get(t.patient);
+    if (!list) return send(res, 404, outcome("not-found", "patient"));
+    const id = `note-${nextId++}`;
+    list.push({ ...body, id });
+    res.writeHead(201, {
+      location: `${iss}/DocumentReference/${id}`,
+      "content-type": "application/fhir+json",
+      "cache-control": "no-store",
+    });
+    res.end();
+  }
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
     res.on("finish", () =>
@@ -478,6 +523,9 @@ export async function startMockSmart(opts: MockSmartOptions): Promise<MockSmart>
             "launch",
             "launch/patient",
             ...MOCK_TYPES.map((t) => `patient/${t}.read`),
+            "patient/DocumentReference.write",
+            "user/DocumentReference.write",
+            "user/DocumentReference.crus",
           ],
           capabilities: [
             "launch-ehr",
@@ -528,6 +576,8 @@ export async function startMockSmart(opts: MockSmartOptions): Promise<MockSmart>
     if (req.method === "GET" && url.pathname.startsWith("/fhir/")) return fhir(req, url, res);
     if (req.method === "POST" && (url.pathname === "/fhir" || url.pathname === "/fhir/"))
       return void transaction(req, res);
+    if (req.method === "POST" && url.pathname === "/fhir/DocumentReference")
+      return void createDocument(req, res);
     send(res, 404, "not found", "text/plain");
   });
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, "127.0.0.1", resolve));
