@@ -25,6 +25,18 @@ export const ORACLE_PROVIDER_SCOPES = [
   "user/DocumentReference.crus",
 ].join(" ");
 
+/** Veradigm provider apps grant user/<Type>.read. Do not mix these with patient/ scopes. */
+export const VERADIGM_PROVIDER_SCOPES = [
+  "user/Patient.read",
+  "user/Condition.read",
+  "user/MedicationRequest.read",
+  "user/Medication.read",
+  "user/AllergyIntolerance.read",
+  "user/Immunization.read",
+  "user/DocumentReference.read",
+  "user/Encounter.read",
+].join(" ");
+
 export const SANDBOX_PRESETS: Record<string, SandboxPreset> = {
   epic: {
     id: "epic",
@@ -47,6 +59,30 @@ export const SANDBOX_PRESETS: Record<string, SandboxPreset> = {
     id: "smart",
     label: "SMART Health IT sandbox",
     iss: "https://launch.smarthealthit.org/v/r4/fhir",
+  },
+  // healow's published patient sandbox (practice code JAFJCD). Provider apps use a practice iss from the portal.
+  "ecw-healow": {
+    id: "ecw-healow",
+    label: "eClinicalWorks healow sandbox",
+    iss: "https://fhir4.healow.com/fhir/r4/JAFJCD",
+  },
+  "veradigm-touchworks": {
+    id: "veradigm-touchworks",
+    label: "Veradigm TouchWorks R4 sandbox",
+    iss: "https://tw181unityfhir.intranet.open.allscripts.com/R4/fhir-veradigmtwr4",
+    readScopes: VERADIGM_PROVIDER_SCOPES,
+  },
+  "veradigm-professional": {
+    id: "veradigm-professional",
+    label: "Veradigm Professional EHR sandbox",
+    iss: "https://fhir.fhirpoint.open.allscripts.com/fhirroute/fhir/CustProProdSand201SMART",
+    readScopes: VERADIGM_PROVIDER_SCOPES,
+  },
+  "veradigm-sunrise": {
+    id: "veradigm-sunrise",
+    label: "Veradigm Sunrise R4 sandbox",
+    iss: "https://scmfhirconnect.open.allscripts.com:4438/R4/fhir-VeradigmSCMR4",
+    readScopes: VERADIGM_PROVIDER_SCOPES,
   },
 };
 

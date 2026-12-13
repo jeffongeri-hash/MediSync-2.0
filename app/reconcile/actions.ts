@@ -7,11 +7,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { recordAudit } from "@/audit";
 import { getDb } from "@/db";
+import { contractedWritesEnabled } from "@/ehr/profile";
 import { DecisionError, recordDecision, runReconciliation } from "@/reconcile/run";
 import { allows, Role, RoleError } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
 import type { CapabilitySummary } from "@/smart/capability";
-import { postAcceptedWrites, writesFor, type WriteReport } from "@/smart/commit";
+import { planWrites, postAcceptedWrites, type WriteReport } from "@/smart/commit";
 import { smartConfig } from "@/smart/config";
 import { unseal } from "@/smart/crypto";
 import { limitAction, patientAccess } from "@/smart/next";
@@ -26,7 +27,9 @@ async function access(patientId: string) {
   if (!a) redirect("/smart?error=no_session");
   const wait = await limitAction(RULES.decide, a.session);
   if (wait !== null)
-    redirect(`/reconcile/${patientId}?error=${encodeURIComponent(`Too many requests. Try again in ${wait} seconds.`)}`);
+    redirect(
+      `/reconcile/${patientId}?error=${encodeURIComponent(`Too many requests. Try again in ${wait} seconds.`)}`,
+    );
   if (!allows(a.role, Role.PROVIDER))
     redirect(
       `/reconcile/${patientId}?error=${encodeURIComponent(new RoleError(Role.PROVIDER, a.role).message)}`,
@@ -139,26 +142,47 @@ export async function decideBulk(formData: FormData) {
     redirect("/reconcile");
   const { actor } = await access(patientId);
   const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
-  if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
+  if (!own)
+    redirect(
+      `/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`,
+    );
   const items = await getDb().reconciliationItem.findMany({
     where: { runId, category: category.data, match: "NEW" },
     select: { id: true },
   });
   for (const item of items)
-    await recordDecision(getDb(), { runId, target: { itemId: item.id }, action, actor, note: "bulk" });
+    await recordDecision(getDb(), {
+      runId,
+      target: { itemId: item.id },
+      action,
+      actor,
+      note: "bulk",
+    });
   revalidatePath("/reconcile", "layout");
   redirect(`/reconcile/${patientId}`);
 }
 
-function commitMessage(result: WriteReport, hasToken: boolean): string {
-  if (!hasToken) return `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
-  if (result.sent === 0 && result.queued === 0) return "Nothing accepted to send.";
+function commitMessage(
+  result: WriteReport,
+  hasToken: boolean,
+  held: { resourceType: string; reason: string }[],
+): string {
+  const heldText = held.length
+    ? `${held.length} line(s) stayed in the export package. ${held
+        .map((line) => `${line.resourceType}: ${line.reason}`)
+        .join(" | ")
+        .slice(0, 500)}`
+    : "";
+  if (!hasToken && result.results.length === 0) return heldText || "Nothing accepted to send.";
+  if (!hasToken)
+    return `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
+  if (result.sent === 0 && result.queued === 0) return heldText || "Nothing accepted to send.";
   const lines = result.results.map((r) =>
     r.ok
       ? `${r.method} ${r.resourceType} HTTP ${r.status}${r.createdId ? ` id ${r.createdId}` : ""}`
       : `${r.method} ${r.resourceType} not written${r.status ? ` HTTP ${r.status}` : ""}${r.error ? `: ${r.error}` : ""}`,
   );
-  return `${result.sent} written, ${result.queued} not written. ${lines.join(" | ")}`;
+  return `${result.sent} written, ${result.queued} not written. ${lines.join(" | ")}${heldText ? ` ${heldText}` : ""}`;
 }
 
 export async function commitAccepted(formData: FormData) {
@@ -169,16 +193,22 @@ export async function commitAccepted(formData: FormData) {
   if (!session?.iss || !session.fhirPatientId)
     redirect(`/reconcile/${patientId}?error=${encodeURIComponent("Commit needs an EHR launch.")}`);
   const own = await getDb().reconciliationRun.count({ where: { id: runId, patientId } });
-  if (!own) redirect(`/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`);
+  if (!own)
+    redirect(
+      `/reconcile/${patientId}?error=${encodeURIComponent("That run does not belong to this patient.")}`,
+    );
   let token: string | null = null;
-  let cred: { access: string; refresh?: string; tokenUrl?: string; clientId?: string } | null = null;
+  let cred: { access: string; refresh?: string; tokenUrl?: string; clientId?: string } | null =
+    null;
   if (session.writeTokenEnc) {
     try {
       const raw = unseal<unknown>(session.writeTokenEnc, smartConfig().sessionKey, session.id);
       cred =
         typeof raw === "string"
           ? { access: raw }
-          : raw && typeof raw === "object" && typeof (raw as { access?: unknown }).access === "string"
+          : raw &&
+              typeof raw === "object" &&
+              typeof (raw as { access?: unknown }).access === "string"
             ? (raw as { access: string; refresh?: string; tokenUrl?: string; clientId?: string })
             : null;
       token = cred?.access ?? null;
@@ -199,19 +229,21 @@ export async function commitAccepted(formData: FormData) {
       })
     )?.fhirId ??
     null;
-  const entries = writesFor({
+  const plan = planWrites({
     runId,
     items: await loadWriteItems(db, runId),
     capability,
     fhirPatientId: session.fhirPatientId,
     now: new Date(),
+    iss: session.iss,
+    allowContractedWrites: contractedWritesEnabled(),
     encounter,
     practitioner: session.fhirUser,
   });
   const result = await postAcceptedWrites({
     iss: session.iss,
     token,
-    entries,
+    entries: plan.entries,
     refresh: async () => {
       if (!cred?.refresh || !cred.tokenUrl) return null;
       const body = new URLSearchParams({
@@ -221,7 +253,10 @@ export async function commitAccepted(formData: FormData) {
       });
       const res = await fetch(cred.tokenUrl, {
         method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "application/json",
+        },
         body,
         signal: AbortSignal.timeout(15_000),
       });
@@ -257,7 +292,11 @@ export async function commitAccepted(formData: FormData) {
         .slice(0, 2000),
     },
   });
-  const message = commitMessage(result, token !== null);
+  const message = commitMessage(
+    result,
+    token !== null,
+    plan.held.map((line) => ({ resourceType: line.resourceType, reason: line.reason })),
+  );
   const succeeded = token !== null && result.sent > 0 && result.queued === 0;
   revalidatePath("/reconcile", "layout");
   redirect(`/reconcile/${patientId}?${succeeded ? "sent" : "error"}=${encodeURIComponent(message)}`);

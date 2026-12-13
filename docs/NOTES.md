@@ -159,6 +159,14 @@ build container's network policy. Re-check when those hosts are reachable, and n
   tx.fhir.org rejects this jar's `cache-id` parameter, so a missing BCP-13 mime check is not a failure.
   Any other error is. The UMLS-licensed SNOMED to ICD-10-CM map is still not vendored.
 
+## EHR vendor profiles (2026-12-13)
+Fetched once. Do not re-fetch unless a vendor page disagrees with docs/ehr-vendors.md.
+- eCW Connect docs (https://fhir.eclinicalworks.com/ecwopendev/documentation): SMART EHR and standalone launch, PKCE, public and confidential clients. Clinical create APIs (AllergyIntolerance, Condition problems and encounter diagnosis, MedicationRequest, MedicationStatement reconciliation, Immunization, Observation vital signs) are marked contract required (interop@eclinicalworks.com). Update is published for Immunization, not for Condition, AllergyIntolerance, or MedicationRequest. Certified builds are 12.0.2.04000407+ or 12.0.3.04009267+. EHR launch does not accept localhost. Sandbox EHR-launch credentials come from FHIR Support, not a published login. Provider base `https://fhir4.eclinicalworks.com/fhir/r4/{practiceCode}`; healow patient base `https://fhir4.healow.com/fhir/r4/{practiceCode}` (sandbox practice JAFJCD). Authorize and token come from `{iss}/.well-known/smart-configuration`.
+- A secondary write-up (https://nirmitee.io/blog/eclinicalworks-integration-fhir-hl7-api-guide/, read 2026-12-13) says the healow JAFJCD CapabilityStatement on 2026-11-30 declared QuestionnaireResponse create as the only write, and quotes an eCW rate of 25 calls per minute per base URL. Treat that as a report of a public metadata read, not as eCW's contract.
+- Veradigm process overview (https://developer.veradigm.com/content/fhir/ProcessOverview_index.html): the FHIR API is read-only; writes are the Unity API, which MediSync does not call. Sign-up is https://developer.veradigm.com/. Provider sandbox passwords: email VeradigmConnect@veradigm.com.
+- Veradigm FHIR guide (https://developer.veradigm.com/Account/FhirGuide): app types Patient, Provider, System; public vs confidential client; scopes must match the app type; "All endpoints are read-only. POST/PUT/DELETE against FHIR resources is not supported."
+- Sandbox URLs recorded in docs/ehr-vendors.md are from https://developer.allscripts.com/Content/fhir/FHIRSandboxes_index.html and https://developer.allscripts.com/Fhir/FHIR_Sandboxes (TouchWorks R4 provider iss is on `intranet.open.allscripts.com`; authorize is on `open.allscripts.com`).
+
 ## Transfer usability, first slice (2026-12-09)
 - Shipped: `/intake` (bundle, NDJSON, C-CDA; reject before store when the file has no resources) and `/review`
   (open mapping issues; provider resolve or ignore). Uploads are rate-limited and audited. Remote transfer targets

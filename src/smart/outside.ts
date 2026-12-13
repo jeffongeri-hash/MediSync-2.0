@@ -2,7 +2,11 @@
 import { SYNTHEA_SOURCE } from "@/ingest/seed";
 import type { SourceFormat } from "@/mapping/dedupe";
 
-export const OUTSIDE_FORMATS = ["CCDA", "FHIR_BUNDLE", "FHIR_NDJSON"] as const satisfies readonly SourceFormat[];
+export const OUTSIDE_FORMATS = [
+  "CCDA",
+  "FHIR_BUNDLE",
+  "FHIR_NDJSON",
+] as const satisfies readonly SourceFormat[];
 
 export type OutsideChart = {
   id: string;
@@ -17,11 +21,25 @@ export function isOutsideChart(patient: OutsideChart, launchedPatientId: string)
 }
 
 /** Short source shown in the picker: "Epic sandbox", "synthetic C-CDA", "uploaded FHIR". */
-export function outsideSourceLabel(patient: Pick<OutsideChart, "sourceSystem" | "formats">): string {
+export function outsideSourceLabel(
+  patient: Pick<OutsideChart, "sourceSystem" | "formats">,
+): string {
   const system = patient.sourceSystem;
   if (system === SYNTHEA_SOURCE) return "synthetic C-CDA";
   if (system === "epic-sandbox" || system.includes("fhir.epic.com")) return "Epic sandbox";
   if (system === "oracle-sandbox" || system.includes("cerner.com")) return "Oracle Health sandbox";
+  if (
+    system === "ecw-sandbox" ||
+    system.includes("eclinicalworks.com") ||
+    system.includes("healow.com")
+  )
+    return "eClinicalWorks";
+  if (
+    system === "veradigm-sandbox" ||
+    system.includes("allscripts.com") ||
+    system.includes("veradigm.com")
+  )
+    return "Veradigm";
   if (system.startsWith("upload-")) {
     if (patient.formats.includes("CCDA")) return "uploaded C-CDA";
     if (patient.formats.includes("FHIR_NDJSON")) return "uploaded NDJSON";
