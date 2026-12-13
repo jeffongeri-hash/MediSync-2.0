@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { recordAudit } from "@/audit";
 import { getDb } from "@/db";
-import { SYNTHEA_SOURCE } from "@/ingest/seed";
 import { RECONCILE_SOURCE } from "@/reconcile/run";
 import { RECONCILE_WRITE_TYPES, supports, type CapabilitySummary } from "@/smart/capability";
 import { serverLabel, smartServers, type SmartServer } from "@/smart/config";
 import type { QueryOutcome } from "@/smart/fetch";
 import { actorOf, LAUNCH_ERRORS } from "@/smart/launch";
 import { currentSession } from "@/smart/next";
+import { OUTSIDE_FORMATS, outsideOptionLabel } from "@/smart/outside";
 import { startSmartRun } from "./actions";
 import { LaunchBanner } from "./banner";
 import { userOf } from "@/security/access";
@@ -23,6 +23,14 @@ const ERRORS: Record<string, string> = {
 };
 
 const when = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+function queryResult(q: QueryOutcome): string {
+  if (q.ok) return "ok";
+  if (q.error === "page_limit") return "capped (page_limit)";
+  if (q.error === "time_budget") return "stopped (time_budget)";
+  if (q.error === "timeout") return "timed out";
+  return `failed (${q.error ?? "error"})`;
+}
 function NotLaunched() {
   // Settings are optional for the rest of the app; without them there is nothing to launch.
   let servers: SmartServer[] = [];
@@ -78,9 +86,18 @@ export default async function SmartPage({
     : null;
   const outside = ready
     ? await db.patient.findMany({
-        where: { sourceSystem: SYNTHEA_SOURCE, sourceRecords: { some: { format: "CCDA" } } },
+        where: {
+          id: { not: ready.patientId! },
+          sourceRecords: { some: { format: { in: [...OUTSIDE_FORMATS] } } },
+        },
         orderBy: { displayName: "asc" },
-        select: { id: true, displayName: true, birthDate: true },
+        select: {
+          id: true,
+          displayName: true,
+          birthDate: true,
+          sourceSystem: true,
+          sourceRecords: { select: { format: true } },
+        },
       })
     : [];
   const latestRun = ready
@@ -124,8 +141,8 @@ export default async function SmartPage({
         <h1>{patient?.displayName ?? "SMART on FHIR launch"}</h1>
         <p className="lede">
           MediSync reads the launched patient&apos;s chart from the EHR (problems, medications,
-          allergies, encounters) and reconciles it against an outside record. Nothing is written
-          back to the EHR in this phase.
+          allergies, encounters) and reconciles it against another stored chart. Accepted lines can
+          be committed back to the launching EHR.
         </p>
       </header>
       {error ? (
@@ -162,7 +179,7 @@ export default async function SmartPage({
                       <th scope="row" className="mono">
                         {q.label}
                       </th>
-                      <td>{q.ok ? "ok" : `failed (${q.error ?? "error"})`}</td>
+                      <td>{queryResult(q)}</td>
                       <td className="num">{q.count}</td>
                       <td className="num">{q.pages}</td>
                     </tr>
@@ -175,8 +192,8 @@ export default async function SmartPage({
           <section aria-labelledby="reconcile-h">
             <h2 id="reconcile-h">Reconcile an outside record</h2>
             <p className="section-lede">
-              The chart read above is the current side. Pick the outside record (a synthetic Synthea
-              C-CDA) to compare it with.
+              The chart read above is the current side. Pick another stored chart: a synthetic
+              C-CDA, a chart read from another EHR, or a file uploaded at intake.
             </p>
             {canRun ? (
             <form action={startSmartRun} className="pick">
@@ -188,12 +205,19 @@ export default async function SmartPage({
                 required
               >
                 <option value="" disabled>
-                  Choose a synthetic C-CDA
+                  Choose an outside record
                 </option>
                 {outside.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.displayName ?? o.id} (C-CDA
-                    {samePerson(o) ? ", same name and birth date" : ""})
+                    {outsideOptionLabel(
+                      {
+                        id: o.id,
+                        displayName: o.displayName,
+                        sourceSystem: o.sourceSystem,
+                        formats: o.sourceRecords.map((r) => r.format),
+                      },
+                      samePerson(o),
+                    )}
                   </option>
                 ))}
               </select>

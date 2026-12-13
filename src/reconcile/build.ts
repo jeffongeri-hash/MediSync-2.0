@@ -319,13 +319,17 @@ const topSeverity = (flags: RuleFlag[]) =>
   Math.min(3, ...flags.map((f) => SEVERITY_RANK[f.severity]));
 
 export function buildReconciliation(rows: SourceRow[], cutoff: Date): Reconciliation {
+  // A SMART run marks each row's side. An unmarked set is a Synthea chart: the bundle is current, C-CDA is incoming.
+  const marked = rows.some((r) => r.side);
   const current = currentAsOf(
     rows
-      .filter((r) => r.format === "FHIR_BUNDLE" && r.duplicateOfId === null)
+      .filter((r) => (marked ? r.side === "current" : r.format === "FHIR_BUNDLE" && r.duplicateOfId === null))
       .map((r) => toReconRow(r, "current")),
     cutoff,
   );
-  const incoming = rows.filter((r) => r.format === "CCDA").map((r) => toReconRow(r, "incoming"));
+  const incoming = rows
+    .filter((r) => (marked ? r.side === "incoming" : r.format === "CCDA"))
+    .map((r) => toReconRow(r, "incoming"));
   const items: ReconItem[] = pairRows(current, incoming).map((p, ordinal) => {
     const flags = p.current && p.incoming ? compareRows(p.current, p.incoming) : [];
     const match: MatchKind =

@@ -1,15 +1,15 @@
 "use server";
-// Starts a reconciliation inside a SMART launch: the current chart is what the EHR returned at launch, incoming is
-// the synthetic outside record (a seeded Synthea C-CDA) the provider picked. Nothing is written to the EHR.
+// Starts a reconciliation inside a SMART launch: the current chart is what the launching EHR returned, and the
+// incoming chart is another stored patient (Synthea C-CDA, another EHR launch, or an /intake upload).
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { SYNTHEA_SOURCE } from "@/ingest/seed";
 import { runReconciliation } from "@/reconcile/run";
 import { userOf } from "@/security/access";
 import { allows, Role } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
+import { isOutsideChart, OUTSIDE_FORMATS } from "@/smart/outside";
 import { currentSession, limitAction } from "@/smart/next";
 
 export async function startSmartRun(formData: FormData) {
@@ -21,16 +21,22 @@ export async function startSmartRun(formData: FormData) {
   const db = getDb();
   const user = await userOf(db, session);
   if (!user || !allows(user.role, Role.PROVIDER)) redirect("/smart?error=forbidden");
-  if (!picked.success) redirect("/smart?error=outside_record");
+  if (!picked.success || picked.data === session.patientId) redirect("/smart?error=outside_record");
   const outside = await db.patient.findFirst({
     where: {
       id: picked.data,
-      sourceSystem: SYNTHEA_SOURCE,
-      sourceRecords: { some: { format: "CCDA" } },
+      sourceRecords: { some: { format: { in: [...OUTSIDE_FORMATS] } } },
     },
-    select: { id: true },
+    select: { id: true, sourceSystem: true, sourceRecords: { select: { format: true } } },
   });
-  if (!outside) redirect("/smart?error=outside_record");
+  if (
+    !outside ||
+    !isOutsideChart(
+      { id: outside.id, sourceSystem: outside.sourceSystem, formats: outside.sourceRecords.map((r) => r.format) },
+      session.patientId,
+    )
+  )
+    redirect("/smart?error=outside_record");
   await runReconciliation(db, {
     patientId: session.patientId,
     actor: user.actor,

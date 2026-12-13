@@ -40,6 +40,8 @@ export const GET = guarded(
       capability,
       fhirPatientId: session.fhirPatientId ?? "",
       now: new Date(),
+      encounter: session.encounterId,
+      practitioner: session.fhirUser,
     });
     await recordAudit(db, {
       actor: user.actor,

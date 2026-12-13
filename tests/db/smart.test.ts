@@ -425,4 +425,35 @@ describe.skipIf(!process.env.DATABASE_URL)("SMART launch (database + mock server
     );
     expect(run.items.every((i) => !i.currentId || currentIds.has(i.currentId))).toBe(true);
   }, 60_000);
+
+  it("reconciles one launched EHR chart against another launched EHR chart", async () => {
+    const gonzalo = await ehrLaunch(mockId(GONZALO));
+    const current = await completeLaunch(db, cfg, { url: gonzalo.callback, token: gonzalo.token });
+    const erik = await ehrLaunch(mockId(ERIK));
+    const incoming = await completeLaunch(db, cfg, { url: erik.callback, token: erik.token });
+    expect(current.patientId).not.toBe(incoming.patientId);
+
+    const { runId } = await runReconciliation(db, {
+      patientId: current.patientId!,
+      actor: `smart:${current.fhirUser}`,
+      responder: templateResponder(),
+      scope: { currentSourceRecordId: current.sourceRecordId!, incomingPatientId: incoming.patientId! },
+    });
+    const run = await db.reconciliationRun.findUniqueOrThrow({
+      where: { id: runId },
+      include: { items: true },
+    });
+    const summary = run.summary as { rowsCurrent: number; rowsIncoming: number };
+    expect(summary.rowsCurrent).toBeGreaterThan(0);
+    expect(summary.rowsIncoming).toBeGreaterThan(0);
+    const incomingIds = run.items.flatMap((i) => (i.incomingId ? [i.incomingId] : []));
+    expect(incomingIds.length).toBeGreaterThan(0);
+    const rows = await db.canonicalResource.findMany({
+      where: { id: { in: incomingIds } },
+      select: { patientId: true, sourceRecord: { select: { format: true } } },
+    });
+    expect(rows.every((r) => r.patientId === incoming.patientId && r.sourceRecord.format === "FHIR_BUNDLE")).toBe(
+      true,
+    );
+  }, 60_000);
 });

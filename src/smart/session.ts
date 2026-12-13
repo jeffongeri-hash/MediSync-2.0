@@ -5,7 +5,10 @@ import type { LaunchKind } from "@/smart/config";
 import { newSessionToken, seal, sessionIdOf, unseal } from "@/smart/crypto";
 
 export const SESSION_COOKIE = "medisync_smart";
+/** Absolute lifetime of a launch session. */
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+/** Idle lifetime. A session with no request for this long is dead. */
+export const SESSION_IDLE_MS = 30 * 60 * 1000;
 
 export type SmartSession = NonNullable<Awaited<ReturnType<Db["smartSession"]["findUnique"]>>>;
 
@@ -35,7 +38,13 @@ export async function findSession(
 ): Promise<SmartSession | null> {
   if (!token || token.length > 200) return null;
   const row = await db.smartSession.findUnique({ where: { id: sessionIdOf(token) } });
-  return row && row.expiresAt > now ? row : null;
+  if (!row || row.expiresAt <= now) return null;
+  const seen = row.lastSeenAt ?? row.createdAt;
+  if (now.getTime() - seen.getTime() > SESSION_IDLE_MS) return null;
+  if (now.getTime() - seen.getTime() > 60_000) {
+    await db.smartSession.update({ where: { id: row.id }, data: { lastSeenAt: now } });
+  }
+  return row;
 }
 
 /** fhirclient's storage contract (get/set/unset, async) over the sealed `state_enc` column of one session. */

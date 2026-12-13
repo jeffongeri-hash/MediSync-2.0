@@ -18,11 +18,12 @@ export function guarded<A extends unknown[]>(
       return await handler(...args);
     } catch (e) {
       if (isNextControlFlow(e)) throw e;
-      const requestId = randomUUID();
+      const req = args[0] as { headers?: { get?: (name: string) => string | null } };
+      const requestId = req?.headers?.get?.("x-request-id") || randomUUID();
       log("error", "route_error", { route, requestId, errorClass: errorClass(e) });
       return Response.json(
-        { error: "internal error", requestId },
-        { status: 500, headers: { "cache-control": "no-store" } },
+        { error: "internal error", code: "internal", requestId },
+        { status: 500, headers: { "cache-control": "no-store", "x-request-id": requestId } },
       );
     }
   };
