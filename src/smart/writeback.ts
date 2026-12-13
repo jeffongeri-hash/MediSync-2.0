@@ -90,8 +90,69 @@ export function retarget(resource: Json, patientRef: string, keepId?: string): J
   const { id: _id, meta: _meta, ...rest } = resource;
   void _id;
   void _meta;
-  const out = sanitizeCodings(walk(rest) as Json);
+  const out = scrubOutbound(sanitizeCodings(walk(rest) as Json));
   return keepId ? { resourceType: resource.resourceType, id: keepId, ...out } : out;
+}
+
+/**
+ * Oracle rejects a note author whose reference was stripped, a Medication reference, and a blank
+ * `reported` choice. Outside medications are documented (`reportedBoolean: true`) and named with a
+ * codeable concept: the reference display, or the contained Medication's code.
+ */
+function scrubOutbound(resource: Json): Json {
+  if (Array.isArray(resource.note)) {
+    resource.note = resource.note.map((item) => {
+      if (typeof item !== "object" || item === null) return item;
+      const note = { ...(item as Json) };
+      const author = note.authorReference;
+      const reference =
+        author && typeof author === "object" ? (author as Json).reference : undefined;
+      if (typeof reference !== "string" || !reference.trim()) delete note.authorReference;
+      if (typeof note.authorString === "string" && !note.authorString.trim()) delete note.authorString;
+      return note;
+    });
+  }
+  if (resource.resourceType !== "MedicationRequest" && resource.resourceType !== "MedicationStatement")
+    return resource;
+  const concept = medicationConcept(resource);
+  if (concept) resource.medicationCodeableConcept = concept;
+  delete resource.medicationReference;
+  const reported = resource.reportedReference;
+  const reportedRef =
+    reported && typeof reported === "object" ? (reported as Json).reference : undefined;
+  if (typeof reportedRef !== "string" || !reportedRef.trim()) delete resource.reportedReference;
+  if (typeof resource.reportedBoolean !== "boolean") resource.reportedBoolean = true;
+  return resource;
+}
+
+function medicationConcept(resource: Json): Json | null {
+  if (hasConcept(resource.medicationCodeableConcept)) return resource.medicationCodeableConcept as Json;
+  const ref = resource.medicationReference;
+  if (typeof ref !== "object" || ref === null) return null;
+  const reference = (ref as Json).reference;
+  if (typeof reference === "string" && reference.startsWith("#")) {
+    const id = reference.slice(1);
+    const contained = Array.isArray(resource.contained) ? resource.contained : [];
+    const med = contained.find(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        (item as Json).resourceType === "Medication" &&
+        (item as Json).id === id,
+    ) as Json | undefined;
+    if (med && hasConcept(med.code)) return med.code as Json;
+  }
+  const display = (ref as Json).display;
+  return typeof display === "string" && display.trim() ? { text: display.trim() } : null;
+}
+
+function hasConcept(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const concept = value as Json;
+  return (
+    (typeof concept.text === "string" && concept.text.trim().length > 0) ||
+    (Array.isArray(concept.coding) && concept.coding.length > 0)
+  );
 }
 
 const SNOMED = "http://snomed.info/sct";

@@ -83,6 +83,21 @@ function codingsOf(cc: unknown): { system: string; code: string; display: string
   });
 }
 
+/** Codeable concept, or the drug name Epic puts on medicationReference when the Medication was not copied across. */
+function medicationName(r: Obj): unknown {
+  const cc = r.medicationCodeableConcept;
+  if (codingsOf(cc).length || str(obj(cc)?.text)) return cc;
+  const ref = obj(r.medicationReference);
+  const reference = str(ref?.reference);
+  if (reference?.startsWith("#")) {
+    const id = reference.slice(1);
+    const med = arr(r.contained).map(obj).find((c) => c?.resourceType === "Medication" && c.id === id);
+    if (med && (codingsOf(med.code).length || str(obj(med.code)?.text))) return med.code;
+  }
+  if (str(ref?.display)) return { text: ref?.display };
+  return cc;
+}
+
 function displayOf(cc: unknown, system: string | null, code: string | null): string {
   const codings = codingsOf(cc);
   const primary = codings.find((c) => c.system === system && c.code === code) ?? codings[0];
@@ -144,7 +159,7 @@ export function toReconRow(row: SourceRow, side: Side): ReconRow {
     case "MedicationRequest":
     case "MedicationStatement": {
       const isRequest = row.resourceType === "MedicationRequest";
-      const cc = r.medicationCodeableConcept;
+      const cc = medicationName(r);
       return {
         ...base,
         ...doseOf(isRequest ? r.dosageInstruction : r.dosage),

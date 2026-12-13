@@ -245,6 +245,7 @@ export async function commitAccepted(formData: FormData) {
     },
   });
   const message = commitMessage(result, token !== null);
+  const succeeded = token !== null && result.sent > 0 && result.queued === 0;
   revalidatePath("/reconcile", "layout");
-  redirect(`/reconcile/${patientId}?error=${encodeURIComponent(message)}`);
+  redirect(`/reconcile/${patientId}?${succeeded ? "sent" : "error"}=${encodeURIComponent(message)}`);
 }

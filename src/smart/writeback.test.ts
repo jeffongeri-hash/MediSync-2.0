@@ -380,6 +380,45 @@ describe("buildWritePackage (dry run)", () => {
     expect(JSON.stringify(body)).not.toContain("Anaphylaxis");
     expect(JSON.stringify(body)).not.toContain("Cadence");
   });
+
+  it("drops a blank condition note author and sends an Epic medication as a documented codeable concept", () => {
+    const condition = retarget(
+      {
+        resourceType: "Condition",
+        id: "c-fever",
+        subject: { reference: "Patient/epic" },
+        code: { text: "Fever with chills" },
+        note: [
+          {
+            text: "Started overnight",
+            authorReference: { reference: "Practitioner/e1", display: "Dr Epic" },
+          },
+        ],
+      },
+      "Patient/12724066",
+    );
+    expect(condition.note).toEqual([{ text: "Started overnight" }]);
+    expect(JSON.stringify(condition)).not.toContain("authorReference");
+
+    const med = retarget(
+      {
+        resourceType: "MedicationRequest",
+        id: "mr-hold",
+        status: "on-hold",
+        intent: "order",
+        subject: { reference: "Patient/epic" },
+        medicationReference: { reference: "Medication/eMed", display: "albuterol 2.5 mg/3 mL nebulizer" },
+        reportedReference: { display: "Cadence, Anna" },
+        dosageInstruction: [{ text: "nebulized", doseAndRate: [{ doseQuantity: { value: 2.5, unit: "mg" } }] }],
+      },
+      "Patient/12724066",
+    );
+    expect(med.medicationCodeableConcept).toEqual({ text: "albuterol 2.5 mg/3 mL nebulizer" });
+    expect(med).not.toHaveProperty("medicationReference");
+    expect(med).not.toHaveProperty("reportedReference");
+    expect(med.reportedBoolean).toBe(true);
+    expect(med.subject).toEqual({ reference: "Patient/12724066" });
+  });
 });
 
 describe("ifMatchHeader", () => {

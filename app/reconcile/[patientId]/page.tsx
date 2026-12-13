@@ -291,10 +291,10 @@ export default async function ReconcilePage({
   searchParams,
 }: {
   params: Promise<{ patientId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; sent?: string }>;
 }) {
   const { patientId } = await params;
-  const { error } = await searchParams;
+  const { error, sent } = await searchParams;
   if (!z.uuid().safeParse(patientId).success) notFound();
   const db = getDb();
   const patient = await db.patient.findUnique({ where: { id: patientId } });
@@ -351,6 +351,7 @@ export default async function ReconcilePage({
           </p>
         )}
       </header>
+      {sent ? <p className="sent">{sent}</p> : null}
       {error ? <p className="notice">{error}</p> : null}
       {run ? (
         <>
