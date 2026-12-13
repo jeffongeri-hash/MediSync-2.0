@@ -17,6 +17,8 @@ type Json = Record<string, unknown>;
 export type WriteEntry = {
   request: { method: "POST" | "PUT"; url: string };
   resource: Json;
+  /** Reconciliation line, so a later commit does not send it again. */
+  itemId?: string | null;
   /** versionId from the target chart, used when a fresh GET does not return an ETag. */
   versionId?: string | null;
 };
@@ -29,6 +31,7 @@ export type WriteOutcome = {
   location: string | null;
   createdId: string | null;
   ok: boolean;
+  itemId?: string | null;
   /** OperationOutcome diagnostics, or why the request was not sent. No tokens. */
   error: string | null;
 };
@@ -61,16 +64,23 @@ function createdId(location: string | null): string | null {
 function issueText(issue: {
   diagnostics?: unknown;
   code?: unknown;
-  details?: { text?: unknown };
+  details?: { text?: unknown; coding?: { display?: unknown }[] };
   expression?: unknown;
 }): string {
   const diagnostics = typeof issue.diagnostics === "string" ? issue.diagnostics.trim() : "";
-  const detail = typeof issue.details?.text === "string" ? issue.details.text.trim() : "";
+  const detailText = typeof issue.details?.text === "string" ? issue.details.text.trim() : "";
+  const coding = Array.isArray(issue.details?.coding)
+    ? issue.details.coding
+        .map((item) => (typeof item?.display === "string" ? item.display.trim() : ""))
+        .filter(Boolean)
+        .join("; ")
+    : "";
   const expression = Array.isArray(issue.expression)
     ? issue.expression.filter((item): item is string => typeof item === "string" && item.trim().length > 0).join(", ")
     : "";
   const generic = (value: string) => /^(invalid request|bad request|error|invalid)$/i.test(value);
-  const primary = [diagnostics, detail].find((value) => value && !generic(value)) || diagnostics || detail;
+  const primary =
+    [diagnostics, coding, detailText].find((value) => value && !generic(value)) || diagnostics || coding || detailText;
   return [primary, expression && expression !== primary ? expression : ""].filter(Boolean).join(" — ");
 }
 
@@ -81,7 +91,12 @@ function outcomeText(body: string, status: number): string {
     const json = JSON.parse(trimmed) as {
       message?: unknown;
       resourceType?: unknown;
-      issue?: { diagnostics?: unknown; code?: unknown; details?: { text?: unknown }; expression?: unknown }[];
+      issue?: {
+        diagnostics?: unknown;
+        code?: unknown;
+        details?: { text?: unknown; coding?: { display?: unknown }[] };
+        expression?: unknown;
+      }[];
     };
     if (json.resourceType === "OperationOutcome" && Array.isArray(json.issue)) {
         const parts = json.issue.map(issueText).filter(Boolean);
@@ -106,6 +121,7 @@ function outcome(entry: WriteEntry, patch: Partial<WriteOutcome>): WriteOutcome 
     method: entry.request.method,
     resourceType: typeOf(entry.resource),
     url: entry.request.url,
+    itemId: entry.itemId ?? null,
     status: null,
     location: null,
     createdId: null,
@@ -258,9 +274,22 @@ export function writesFor(input: {
   practitioner?: string | null;
 }): WriteEntry[] {
   const pkg = buildWritePackage(input);
-  return pkg.bundle.entry.map((entry) => {
+  const itemIds = pkg.candidates.filter((c) => c.path === "fhir").map((c) => c.itemId);
+  return pkg.bundle.entry.map((entry, index) => {
     const id = entry.request.method === "PUT" ? entry.request.url.split("/")[1] : undefined;
     const versionId = input.items.find((item) => item.current?.fhirId === id)?.current?.versionId ?? null;
-    return { ...entry, versionId };
+    return { ...entry, itemId: itemIds[index] ?? null, versionId };
   });
+}
+
+/** Item ids already stored on commit audit rows (`details.written`, comma-separated). */
+export function writtenItemIds(details: readonly unknown[]): Set<string> {
+  const ids = new Set<string>();
+  for (const row of details) {
+    const written =
+      row && typeof row === "object" && "written" in row ? (row as { written?: unknown }).written : null;
+    if (typeof written !== "string") continue;
+    for (const id of written.split(",")) if (id) ids.add(id);
+  }
+  return ids;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postAcceptedWrites } from "@/smart/commit";
+import { postAcceptedWrites, writtenItemIds } from "@/smart/commit";
 
 const entry = {
   request: { method: "POST" as const, url: "Condition" },
@@ -224,5 +224,35 @@ describe("commit accepted lines", () => {
     });
     expect(result).toMatchObject({ sent: 0, queued: 1 });
     expect(result.results[0]?.error).toMatch(/no encounter/);
+  });
+
+  it("remembers lines already written and prefers a coding display over Invalid request", async () => {
+    expect(writtenItemIds([{ written: "item-a,item-b" }, { written: "item-b,item-c" }])).toEqual(
+      new Set(["item-a", "item-b", "item-c"]),
+    );
+    const result = await postAcceptedWrites({
+      iss,
+      token: "tok",
+      entries: [entry],
+      fetchFn: (async () =>
+        new Response(
+          JSON.stringify({
+            resourceType: "OperationOutcome",
+            issue: [
+              {
+                severity: "error",
+                code: "invalid",
+                details: {
+                  text: "Invalid request",
+                  coding: [{ display: "Unsupported field dosageInstruction.timing.code" }],
+                },
+              },
+            ],
+          }),
+          { status: 400 },
+        )) as unknown as typeof fetch,
+      resolve,
+    });
+    expect(result.results[0]?.error).toBe("Unsupported field dosageInstruction.timing.code");
   });
 });

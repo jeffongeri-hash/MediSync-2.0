@@ -11,7 +11,7 @@ import { DecisionError, recordDecision, runReconciliation } from "@/reconcile/ru
 import { allows, Role, RoleError } from "@/security/roles";
 import { RULES } from "@/security/ratelimit";
 import type { CapabilitySummary } from "@/smart/capability";
-import { postAcceptedWrites, writesFor, type WriteReport } from "@/smart/commit";
+import { postAcceptedWrites, writesFor, writtenItemIds, type WriteOutcome, type WriteReport } from "@/smart/commit";
 import { smartConfig } from "@/smart/config";
 import { unseal } from "@/smart/crypto";
 import { limitAction, patientAccess } from "@/smart/next";
@@ -154,9 +154,11 @@ function commitMessage(result: WriteReport, hasToken: boolean): string {
   if (!hasToken) return `No write token for this launch. ${result.queued} line(s) stayed in the export package.`;
   if (result.sent === 0 && result.queued === 0) return "Nothing accepted to send.";
   const lines = result.results.map((r) =>
-    r.ok
-      ? `${r.method} ${r.resourceType} HTTP ${r.status}${r.createdId ? ` id ${r.createdId}` : ""}`
-      : `${r.method} ${r.resourceType} not written${r.status ? ` HTTP ${r.status}` : ""}${r.error ? `: ${r.error}` : ""}`,
+    r.error === "already written"
+      ? `${r.method} ${r.resourceType} already written`
+      : r.ok
+        ? `${r.method} ${r.resourceType} HTTP ${r.status}${r.createdId ? ` id ${r.createdId}` : ""}`
+        : `${r.method} ${r.resourceType} not written${r.status ? ` HTTP ${r.status}` : ""}${r.error ? `: ${r.error}` : ""}`,
   );
   return `${result.sent} written, ${result.queued} not written. ${lines.join(" | ")}`;
 }
@@ -189,6 +191,11 @@ export async function commitAccepted(formData: FormData) {
   const capability =
     ((session.fetchSummary ?? {}) as { capability?: CapabilitySummary | null }).capability ?? null;
   const db = getDb();
+  const prior = await db.auditLog.findMany({
+    where: { entityType: "ReconciliationRun", entityId: runId, action: "EXPORT", source: "reconcile:commit" },
+    select: { details: true },
+  });
+  const already = writtenItemIds(prior.map((row) => row.details));
   const encounter =
     session.encounterId ??
     (
@@ -208,10 +215,24 @@ export async function commitAccepted(formData: FormData) {
     encounter,
     practitioner: session.fhirUser,
   });
+  const pending = entries.filter((entry) => !entry.itemId || !already.has(entry.itemId));
+  const skipped: WriteOutcome[] = entries
+    .filter((entry) => entry.itemId && already.has(entry.itemId))
+    .map((entry) => ({
+      method: entry.request.method,
+      resourceType: typeof entry.resource.resourceType === "string" ? entry.resource.resourceType : "Resource",
+      url: entry.request.url,
+      status: null,
+      location: null,
+      createdId: null,
+      ok: true,
+      itemId: entry.itemId,
+      error: "already written",
+    }));
   const result = await postAcceptedWrites({
     iss: session.iss,
     token,
-    entries,
+    entries: pending,
     refresh: async () => {
       if (!cred?.refresh || !cred.tokenUrl) return null;
       const body = new URLSearchParams({
@@ -230,6 +251,17 @@ export async function commitAccepted(formData: FormData) {
       return json && typeof json.access_token === "string" ? json.access_token : null;
     },
   });
+  result.results = [...skipped, ...result.results];
+  result.sent += skipped.length;
+  const written = writtenItemIds([
+    ...prior.map((row) => row.details),
+    {
+      written: result.results
+        .filter((row) => row.ok && row.itemId && row.error !== "already written")
+        .map((row) => row.itemId)
+        .join(","),
+    },
+  ]);
   await recordAudit(getDb(), {
     actor,
     action: "EXPORT",
@@ -241,6 +273,7 @@ export async function commitAccepted(formData: FormData) {
       sent: result.sent,
       queued: result.queued,
       hasToken: token !== null,
+      written: [...written].join(","),
       results: result.results
         .map((r) =>
           [

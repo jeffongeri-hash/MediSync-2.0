@@ -191,6 +191,10 @@ a {
   font-weight: 600;
   text-decoration: none;
 }
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
 
 /* Status pills: state is carried by shape and label as well as color. */
 .pill {

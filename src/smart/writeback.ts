@@ -161,26 +161,88 @@ function scrubOutbound(resource: Json, chart?: ChartContext): Json {
     reported && typeof reported === "object" ? (reported as Json).reference : undefined;
   if (typeof reportedRef !== "string" || !reportedRef.trim()) delete resource.reportedReference;
   if (typeof resource.reportedBoolean !== "boolean") resource.reportedBoolean = true;
-  fillDose(resource);
+  shapeDosage(resource);
+  for (const key of Object.keys(resource)) {
+    if (!MEDICATION_FIELDS.has(key)) delete resource[key];
+  }
   return resource;
 }
 
-function fillDose(resource: Json): void {
-  if (!Array.isArray(resource.dosageInstruction)) return;
-  for (const dose of resource.dosageInstruction) {
-    if (typeof dose !== "object" || dose === null) continue;
-    const rates = (dose as Json).doseAndRate;
-    if (!Array.isArray(rates)) continue;
-    for (const rate of rates) {
-      if (typeof rate !== "object" || rate === null) continue;
-      const quantity = (rate as Json).doseQuantity;
-      if (typeof quantity !== "object" || quantity === null) continue;
-      const qty = quantity as Json;
-      if (typeof qty.value !== "number" || typeof qty.system === "string") continue;
-      qty.system = "http://unitsofmeasure.org";
-      if (typeof qty.unit === "string" && typeof qty.code !== "string") qty.code = qty.unit;
-    }
+/** Fields Oracle Health accepts on MedicationRequest create. Epic timing codes, dispense, and extensions are not among them. */
+const MEDICATION_FIELDS = new Set([
+  "resourceType",
+  "id",
+  "status",
+  "intent",
+  "reportedBoolean",
+  "medicationCodeableConcept",
+  "subject",
+  "encounter",
+  "requester",
+  "authoredOn",
+  "dosageInstruction",
+]);
+
+/**
+ * Oracle requires `doseAndRate` to be exactly one item when it is present. Zero or several entries are
+ * dropped and `dosageInstruction.text` is kept. Timing codes, site, method, and extra instructions are omitted.
+ */
+function shapeDosage(resource: Json): void {
+  if (!Array.isArray(resource.dosageInstruction)) {
+    delete resource.dosageInstruction;
+    return;
   }
+  const first = resource.dosageInstruction.find((dose) => typeof dose === "object" && dose !== null) as Json | undefined;
+  if (!first) {
+    delete resource.dosageInstruction;
+    return;
+  }
+  const shaped: Json = {};
+  if (typeof first.text === "string" && first.text.trim()) shaped.text = first.text.trim();
+  if (typeof first.asNeededBoolean === "boolean") shaped.asNeededBoolean = first.asNeededBoolean;
+  const route = conceptOf(first.route);
+  if (route) shaped.route = route;
+  const rates = Array.isArray(first.doseAndRate) ? first.doseAndRate.filter((rate) => typeof rate === "object" && rate !== null) : [];
+  const chosen = rates.find((rate) => doseQuantity(rate as Json)) ?? null;
+  const quantity = chosen ? doseQuantity(chosen as Json) : null;
+  if (quantity) shaped.doseAndRate = [{ doseQuantity: quantity }];
+  if (!shaped.text && !shaped.doseAndRate && !shaped.route) {
+    delete resource.dosageInstruction;
+    return;
+  }
+  resource.dosageInstruction = [shaped];
+}
+
+function doseQuantity(rate: Json): Json | null {
+  const quantity = rate.doseQuantity;
+  if (typeof quantity !== "object" || quantity === null || typeof (quantity as Json).value !== "number") return null;
+  const qty = quantity as Json;
+  const out: Json = { value: qty.value };
+  if (typeof qty.unit === "string" && qty.unit.trim()) {
+    out.unit = qty.unit.trim();
+    out.system = "http://unitsofmeasure.org";
+    out.code = typeof qty.code === "string" && qty.code.trim() ? qty.code.trim() : qty.unit.trim();
+  }
+  return out;
+}
+
+function conceptOf(value: unknown): Json | null {
+  if (typeof value !== "object" || value === null) return null;
+  const concept = value as Json;
+  const label = typeof concept.text === "string" && concept.text.trim() ? concept.text.trim() : "";
+  const coding = Array.isArray(concept.coding)
+    ? concept.coding.flatMap((item) => {
+        if (typeof item !== "object" || item === null) return [];
+        const row = item as Json;
+        if (typeof row.system !== "string" || typeof row.code !== "string" || !row.code.trim()) return [];
+        return [{ system: row.system, code: row.code.trim() }];
+      })
+    : [];
+  if (!label && coding.length === 0) return null;
+  const out: Json = {};
+  if (label) out.text = label;
+  if (coding.length) out.coding = coding;
+  return out;
 }
 
 function referenceOf(value: unknown): string | null {

@@ -5,6 +5,7 @@ import type { CapabilitySummary } from "@/smart/capability";
 import type { SmartSession } from "@/smart/session";
 import { buildWritePackage, loadWriteItems } from "@/smart/writeback";
 import { commitAccepted } from "../actions";
+import { CommitButton } from "./commit-button";
 
 export async function WriteBack({
   session,
@@ -31,9 +32,7 @@ export async function WriteBack({
       <form action={commitAccepted}>
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="runId" value={runId} />
-        <button className="button" type="submit">
-          Commit accepted lines
-        </button>
+        <CommitButton />
       </form>
       <p className="section-lede">
         {pkg.candidates.length === 0
