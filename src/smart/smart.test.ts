@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseFhirBundle } from "@/ingest/parse-fhir";
 import { renderWritebackReport, summarizeCapability, supports } from "@/smart/capability";
 import {
@@ -14,8 +14,12 @@ import {
 import { seal, sessionIdOf, unseal } from "@/smart/crypto";
 import {
   assembleBundle,
+  chartReadLimits,
+  MAX_MEDICATION_READS,
+  MAX_PAGES,
   missingMedications,
   onServer,
+  patientQueries,
   readPatientRecord,
   RecordReadError,
   type FhirGet,
@@ -237,6 +241,179 @@ describe("readPatientRecord", () => {
       error: "http_403",
     });
     expect(calls.some((c) => c.includes("elsewhere"))).toBe(false);
+  });
+
+  it("reads chart queries with bounded concurrency and keeps query order", async () => {
+    let inFlight = 0;
+    let max = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const get: FhirGet = async (url) => {
+      if (url.startsWith("Patient/")) return patient;
+      inFlight++;
+      max = Math.max(max, inFlight);
+      await gate;
+      inFlight--;
+      return searchset([]);
+    };
+    const pending = readPatientRecord(get, ISS, "p1", {
+      concurrency: 4,
+      budgetMs: 30_000,
+      requestTimeoutMs: 5_000,
+    });
+    await vi.waitFor(() => expect(max).toBe(4));
+    expect(inFlight).toBe(4);
+    release();
+    const r = await pending;
+    expect(max).toBe(4);
+    expect(r.queries.map((q) => q.label)).toEqual([
+      "Patient",
+      ...patientQueries("p1").map((q) => q.label),
+    ]);
+    expect(r.queries.every((q) => q.ok)).toBe(true);
+  });
+
+  it("stops each search at the page cap and still returns the pages it got", async () => {
+    let pages = 0;
+    const get: FhirGet = async (url) => {
+      if (url.startsWith("Patient/")) return patient;
+      if (url.includes("MedicationRequest")) {
+        pages++;
+        return searchset(
+          [
+            {
+              resource: {
+                resourceType: "MedicationRequest",
+                id: `m${pages}`,
+                subject: { reference: "Patient/p1" },
+              },
+            },
+          ],
+          `${ISS}/MedicationRequest?page=${pages + 1}`,
+        );
+      }
+      return searchset([]);
+    };
+    const r = await readPatientRecord(get, ISS, "p1", {
+      maxPages: 4,
+      budgetMs: 30_000,
+      requestTimeoutMs: 5_000,
+    });
+    expect(r.queries.find((q) => q.label === "MedicationRequest")).toMatchObject({
+      ok: false,
+      error: "page_limit",
+      pages: 4,
+      count: 4,
+    });
+    expect(pages).toBe(4);
+    expect(
+      r.bundle.entry.filter((e) => e.resource.resourceType === "MedicationRequest"),
+    ).toHaveLength(4);
+  });
+
+  it("stops queries that have not started once the chart budget is spent", async () => {
+    let tick = 0;
+    const get: FhirGet = async (url) => {
+      if (url.startsWith("Patient/")) return patient;
+      tick += 6_000;
+      await Promise.resolve();
+      return searchset([]);
+    };
+    const r = await readPatientRecord(get, ISS, "p1", {
+      concurrency: 4,
+      budgetMs: 20_000,
+      requestTimeoutMs: 30_000,
+      now: () => tick,
+    });
+    const chart = r.queries.filter((q) => q.label !== "Patient");
+    expect(chart.filter((q) => q.ok)).toHaveLength(4);
+    expect(chart.filter((q) => q.error === "time_budget")).toHaveLength(
+      patientQueries("p1").length - 4,
+    );
+    expect(r.bundle.entry.some((e) => e.resource.resourceType === "Patient")).toBe(true);
+  });
+
+  it("marks a hung query timed out and still returns the queries that finished", async () => {
+    const get: FhirGet = async (url) => {
+      if (url.startsWith("Patient/")) return patient;
+      if (url.includes("AllergyIntolerance")) return new Promise(() => {});
+      return searchset([]);
+    };
+    const r = await readPatientRecord(get, ISS, "p1", {
+      concurrency: 4,
+      requestTimeoutMs: 40,
+      budgetMs: 5_000,
+    });
+    expect(r.queries.find((q) => q.label === "AllergyIntolerance")).toMatchObject({
+      ok: false,
+      error: "timeout",
+    });
+    expect(r.queries.find((q) => q.label === "Encounter")).toMatchObject({ ok: true });
+    expect(r.bundle.entry[0]?.resource.resourceType).toBeDefined();
+  });
+
+  it("caps medication reads, fetches them concurrently, and keeps bundle order", async () => {
+    const ids = Array.from({ length: 30 }, (_, i) => `med${String(i).padStart(2, "0")}`);
+    let inFlight = 0;
+    let max = 0;
+    const get: FhirGet = async (url) => {
+      if (url.startsWith("Patient/")) return patient;
+      if (url.includes("MedicationRequest")) {
+        return searchset(
+          ids.map((id) => ({
+            resource: {
+              resourceType: "MedicationRequest",
+              id: `r-${id}`,
+              subject: { reference: "Patient/p1" },
+              medicationReference: { reference: `Medication/${id}` },
+            },
+          })),
+        );
+      }
+      if (url.startsWith("Medication/")) {
+        inFlight++;
+        max = Math.max(max, inFlight);
+        await Promise.resolve();
+        inFlight--;
+        return {
+          resourceType: "Medication",
+          id: decodeURIComponent(url.slice("Medication/".length)),
+        };
+      }
+      return searchset([]);
+    };
+    const r = await readPatientRecord(get, ISS, "p1", {
+      maxMedicationReads: 25,
+      concurrency: 4,
+      budgetMs: 30_000,
+      requestTimeoutMs: 5_000,
+    });
+    expect(r.queries.find((q) => q.label === "Medication")).toMatchObject({
+      ok: false,
+      error: "page_limit",
+      count: 25,
+      pages: 25,
+    });
+    expect(max).toBe(4);
+    const meds = r.bundle.entry
+      .filter((e) => e.resource.resourceType === "Medication")
+      .map((e) => e.resource.id);
+    expect(meds).toEqual(ids.slice(0, 25));
+  });
+
+  it("reads interactive caps from the environment", () => {
+    expect(chartReadLimits({}).maxPages).toBe(MAX_PAGES);
+    expect(chartReadLimits({}).maxMedicationReads).toBe(MAX_MEDICATION_READS);
+    expect(
+      chartReadLimits({ SMART_CHART_MAX_PAGES: "3", SMART_CHART_MAX_MEDICATIONS: "10" }),
+    ).toMatchObject({
+      maxPages: 3,
+      maxMedicationReads: 10,
+    });
+    expect(chartReadLimits({ SMART_CHART_MAX_PAGES: "0" }).maxPages).toBe(MAX_PAGES);
+    expect(chartReadLimits({ SMART_CHART_TIMEOUT_MS: "nope" }).requestTimeoutMs).toBe(8_000);
   });
 
   it("fails as a whole when the Patient read fails or returns another patient", async () => {

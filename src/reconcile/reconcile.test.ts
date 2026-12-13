@@ -124,7 +124,48 @@ describe("current chart as of the cutoff", () => {
   });
 });
 
+describe("medication display", () => {
+  it("uses the drug name on an unresolved Epic medicationReference", () => {
+    const row = toReconRow(
+      {
+        id: "00000000-0000-4000-8000-000000000099",
+        resourceType: "MedicationRequest",
+        format: "FHIR_BUNDLE",
+        duplicateOfId: null,
+        codeSystem: null,
+        code: null,
+        resource: {
+          resourceType: "MedicationRequest",
+          status: "on-hold",
+          medicationReference: { reference: "Medication/eMed", display: "albuterol 2.5 mg/3 mL nebulizer" },
+          dosageInstruction: [{ text: "nebulized", doseAndRate: [{ doseQuantity: { value: 2.5, unit: "mg" } }] }],
+        },
+      },
+      "incoming",
+    );
+    expect(row.display).toBe("albuterol 2.5 mg/3 mL nebulizer");
+    expect(row.dose).toBe("2.5 mg");
+    expect(row.dosageText).toBe("nebulized");
+  });
+});
+
 describe("buildReconciliation", () => {
+  it("keeps a FHIR chart from another EHR on the incoming side when the rows are marked", () => {
+    const current = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
+    const fromEpic = condition("FHIR_BUNDLE", "44054006", "Diabetes mellitus type 2");
+    const r = buildReconciliation(
+      [
+        { ...current, side: "current" },
+        { ...fromEpic, side: "incoming" },
+      ],
+      CUTOFF,
+    );
+    expect(r.current.map((row) => row.code)).toEqual(["59621000"]);
+    expect(r.incoming.map((row) => row.code)).toEqual(["44054006"]);
+    expect(r.items.map((it) => it.match).sort()).toEqual(["CURRENT_ONLY", "NEW"]);
+    expect(r.items.find((it) => it.match === "NEW")?.incoming?.id).toBe(fromEpic.id);
+  });
+
   it("pairs by dedupe link, then code and day; the rest is NEW or CURRENT_ONLY", () => {
     const cur = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
     const linked = condition("CCDA", "59621000", "Essential hypertension (disorder)", {
