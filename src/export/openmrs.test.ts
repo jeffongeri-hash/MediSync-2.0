@@ -153,6 +153,13 @@ function memoryOpenMrs(
       return json(201, { identifier: "10001H" });
     if (path.startsWith("/ws/rest/v1/patientidentifiertype")) return rows([]);
     if (path.startsWith("/ws/rest/v1/caresetting")) return rows([]);
+    if (path.startsWith("/ws/rest/v1/concept")) {
+      const code = u.searchParams.get("code");
+      const source = u.searchParams.get("source") ?? "";
+      if (code === "59621000" && /snomed/i.test(source))
+        return rows([{ uuid: "concept-htn", display: "Essential hypertension" }]);
+      return rows([]);
+    }
     if (path.startsWith("/ws/rest/v1/systemsetting"))
       return rows(
         lookup ? [{ property: "allergy.concept.severity.mild", value: LOOKUP_MILD }] : [],
@@ -307,7 +314,8 @@ describe("OpenMRS delivery", () => {
     ]);
     expect(encounter.obs[0].value).toContain("synthea");
     expect(encounter.obs[0].value).toContain("NoSuchDrug");
-    expect(encounter.obs[0].value).toContain(NOTE);
+    expect(encounter.obs[0].value).toContain("Documents: 1 Progress note");
+    expect(encounter.obs[0].value).toContain("1 allergy");
     expect(encounter.encounterType).toBe(OPENMRS_FALLBACK.encounterType);
     const [order] = bodies(mock.calls, "/ws/rest/v1/order");
     expect(order).toMatchObject({
@@ -406,6 +414,26 @@ describe("OpenMRS delivery", () => {
             medicationReference: { reference: "Medication/e3", display: unmatched },
           },
         },
+        {
+          resource: {
+            resourceType: "Condition",
+            code: {
+              text: "Acute bronchitis",
+              coding: [
+                { system: "http://snomed.info/sct", code: "32398004", display: "Bronchitis" },
+              ],
+            },
+          },
+        },
+        {
+          resource: {
+            resourceType: "Condition",
+            code: {
+              text: "Essential hypertension",
+              coding: [{ system: "http://snomed.info/sct", code: "59621000" }],
+            },
+          },
+        },
       ],
     });
     const mock = memoryOpenMrs(false, {
@@ -431,5 +459,22 @@ describe("OpenMRS delivery", () => {
     expect(note).toContain(stoppedTitle);
     expect(note).toContain(unmatched);
     expect(JSON.stringify(delivery)).not.toContain(epic);
+    const posted = bodies(mock.calls, "/ws/fhir2/R4/Condition");
+    expect(posted.find((c) => c.code.text === "Acute bronchitis").code).toEqual({
+      text: "Acute bronchitis",
+    });
+    expect(posted.find((c) => c.code.text === "Essential hypertension").code.coding[0].code).toBe(
+      "59621000",
+    );
+    expect(
+      mock.calls.some(
+        (c) => c.url.includes("source=SNOMED+CT") || c.url.includes("source=SNOMED%20CT"),
+      ),
+    ).toBe(true);
+    const again = await deliverOpenMrs(target, text, { fetchFn: mock.fetchFn });
+    expect(
+      again.outcomes?.filter((o) => o.api === "Condition" && o.result === "skipped-duplicate"),
+    ).toHaveLength(2);
+    expect(bodies(mock.calls, "/ws/fhir2/R4/Condition")).toHaveLength(2);
   });
 });

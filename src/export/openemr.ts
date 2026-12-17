@@ -1,6 +1,7 @@
 // OpenEMR 7.0.3 receiving target. Its FHIR API does not create clinical resources, so an approved US Core
 // transaction is written through the Standard API instead. Outcomes record status codes only. Request bodies
 // carry the chart text; nothing here logs them, and errors never echo a response body.
+import { countPhrase, documentSummary, readableList } from "@/export/chart-note";
 import type { Delivery, DeliveryOutcome, OpenEmrSite, TransferTarget } from "@/export/deliver";
 import { OPENEMR_SITE_DEFAULT } from "@/export/deliver";
 import { authTokenUrl, isPasswordGrant, passwordGrantToken } from "@/export/oauth";
@@ -306,34 +307,19 @@ export function sourceLabelOf(resources: readonly Json[]): string {
   return labels.size ? [...labels].sort().join(", ") : "an outside EHR";
 }
 
-function attachmentText(att: Json): { title?: string; text?: string } {
-  const title =
-    typeof att.title === "string" && att.title.trim() ? clip(att.title, 120) : undefined;
-  const type = typeof att.contentType === "string" ? att.contentType.toLowerCase() : "";
-  const textual =
-    !type || type.startsWith("text/") || type.includes("xml") || type.includes("json");
-  if (!textual || typeof att.data !== "string" || !att.data) return { ...(title ? { title } : {}) };
-  const raw = Buffer.from(att.data, "base64").toString("utf8");
-  if (!raw.trim() || raw.includes("\u0000")) return { ...(title ? { title } : {}) };
-  const text = type.includes("html") || type.includes("xml") ? raw.replace(/<[^>]+>/g, " ") : raw;
-  const cleaned = clip(text, 500);
-  return { ...(title ? { title } : {}), ...(cleaned ? { text: cleaned } : {}) };
-}
-
-function documentsOf(resources: readonly Json[]): { title: string; text?: string }[] {
-  const out: { title: string; text?: string }[] = [];
+function documentLabels(resources: readonly Json[]): string[] {
+  const out: string[] = [];
   for (const resource of resources) {
     if (resource.resourceType !== "DocumentReference" || enteredInError(resource)) continue;
-    const fallback = conceptTitle(resource.type) || "Document";
-    let any = false;
-    for (const content of asObjects(resource.content)) {
-      const att = content.attachment;
-      if (!att || typeof att !== "object") continue;
-      const parsed = attachmentText(att as Json);
-      out.push({ title: parsed.title || fallback, ...(parsed.text ? { text: parsed.text } : {}) });
-      any = true;
-    }
-    if (!any && fallback !== "Document") out.push({ title: fallback });
+    const type = conceptTitle(resource.type);
+    const attachment = asObjects(resource.content)
+      .map((content) => content.attachment)
+      .find((att) => att && typeof att === "object" && typeof (att as Json).title === "string");
+    const title =
+      attachment && typeof attachment === "object" && typeof (attachment as Json).title === "string"
+        ? clip((attachment as Json).title as string, 120)
+        : "";
+    out.push(type || title || "Document");
   }
   return out;
 }
@@ -342,37 +328,29 @@ function documentsOf(resources: readonly Json[]): { title: string; text?: string
 export function mapSoap(input: {
   sourceLabel: string;
   counts: Record<string, number>;
-  documents: { title: string; text?: string }[];
+  documents: string[];
   immunizations: string[];
   inactiveMeds?: string[];
 }): Json {
   const n = (type: string) => input.counts[type] ?? 0;
   const meds = n("MedicationRequest") + n("MedicationStatement");
-  const docs = input.documents
-    .slice(0, 20)
-    .map((d) => (d.text ? `${d.title}: ${d.text}` : d.title));
   const shots = input.immunizations.slice(0, 30);
   const inactive = (input.inactiveMeds ?? []).slice(0, 30);
   const plan = [
     shots.length
-      ? `Review the transferred problems, allergies, and medications. Immunizations were not written as rows: ${shots.join(", ")}.`
+      ? `Review the transferred problems, allergies, and medications. Immunizations were not written as rows: ${readableList(shots)}.`
       : "Review the transferred problems, allergies, and medications. No immunizations were in this transfer.",
     inactive.length
-      ? `Inactive medications were closed on the transfer day and not left active: ${inactive.join(", ")}.`
+      ? `Inactive medications were closed on the transfer day and not left active: ${readableList(inactive)}.`
       : "",
   ]
     .filter(Boolean)
     .join(" ");
   return {
     subjective: clip(`Records transferred from ${input.sourceLabel}.`, 2000),
-    objective: clip(
-      docs.length
-        ? `Documents: ${docs.join(" | ")}`
-        : "No document text was included in this transfer.",
-      4000,
-    ),
+    objective: clip(documentSummary(input.documents), 4000),
     assessment: clip(
-      `Counts: ${n("Condition")} problems, ${n("AllergyIntolerance")} allergies, ${meds} medications, ${n("Immunization")} immunizations, ${n("Observation")} observations, ${n("Procedure")} procedures, ${n("DiagnosticReport")} reports, ${n("Encounter")} source encounters.`,
+      `Counts: ${countPhrase(n("Condition"), "problem", "problems")}, ${countPhrase(n("AllergyIntolerance"), "allergy", "allergies")}, ${countPhrase(meds, "medication", "medications")}, ${countPhrase(n("Immunization"), "immunization", "immunizations")}, ${countPhrase(n("Observation"), "observation", "observations")}, ${countPhrase(n("Procedure"), "procedure", "procedures")}, ${countPhrase(n("DiagnosticReport"), "report", "reports")}, ${countPhrase(n("Encounter"), "source encounter", "source encounters")}.`,
       2000,
     ),
     plan: clip(plan, 4000),
@@ -820,7 +798,7 @@ export async function deliverOpenEmr(
       mapSoap({
         sourceLabel: sourceLabelOf(resources),
         counts,
-        documents: documentsOf(resources),
+        documents: documentLabels(resources),
         immunizations,
         inactiveMeds: resources
           .filter(

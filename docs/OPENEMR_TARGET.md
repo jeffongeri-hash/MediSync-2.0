@@ -62,7 +62,7 @@ with `TRANSFER_<NAME>_FACILITY`, `_FACILITY_ID`, `_BILLING_FACILITY`, `_PROVIDER
 | AllergyIntolerance | `POST /api/patient/{uuid}/allergy` | title. `begdate` is `YYYY-MM-DD HH:MM:SS` |
 | MedicationRequest, MedicationStatement | `POST /api/patient/{pid}/medication` | title. Numeric pid, not the uuid. A 404 with a null body from the list GET means the list is empty |
 | one encounter | `POST /api/patient/{uuid}/encounter` | not deduped. Reason `MediSync transfer from <source>` |
-| SOAP note | `POST /api/patient/{pid}/encounter/{eid}/soap_note` | not deduped. Source, counts, document titles and text |
+| SOAP note | `POST /api/patient/{pid}/encounter/{eid}/soap_note` | not deduped. Source, pluralized counts, documents as counts by type |
 | latest vital set | `POST /api/patient/{pid}/encounter/{eid}/vital` | weight in lb, height in inches, temperature in F |
 
 Problems prefer an ICD-10-CM code (`ICD10:I10`), then SNOMED CT (`SNOMED-CT:…`). Allergy and medication `diagnosis`

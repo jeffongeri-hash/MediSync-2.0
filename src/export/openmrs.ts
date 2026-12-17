@@ -2,6 +2,7 @@
 // bundle is written resource by resource. Reference uuids are looked up when the endpoint exists and otherwise
 // fall back to the reference-application ids verified against a live instance. Outcomes carry status codes only.
 // Chart text is sent to OpenMRS and is never logged or copied into an error.
+import { countPhrase, documentSummary, readableList } from "@/export/chart-note";
 import type { Delivery, DeliveryOutcome, TransferTarget } from "@/export/deliver";
 import { isBasicAuth, type BasicAuth } from "@/export/oauth";
 import { SYSTEM, normalizeSystem } from "@/mapping/systems";
@@ -60,14 +61,17 @@ function conceptTitle(cc: unknown): string {
   return "";
 }
 
-function snomedOf(cc: unknown): { code: string; display?: string } | null {
+function coded(cc: unknown, system: string): { code: string; display?: string } | null {
   for (const c of asObjects((cc as Json | undefined)?.coding)) {
     if (typeof c.system !== "string" || typeof c.code !== "string" || !c.code) continue;
-    if (normalizeSystem(c.system) !== SYSTEM.SNOMED) continue;
+    if (normalizeSystem(c.system) !== system) continue;
     return { code: c.code, ...(typeof c.display === "string" ? { display: c.display } : {}) };
   }
   return null;
 }
+
+const snomedOf = (cc: unknown) => coded(cc, SYSTEM.SNOMED);
+const icdOf = (cc: unknown) => coded(cc, SYSTEM.ICD10CM);
 
 function slimStatus(resource: Json): Json {
   const coding = asObjects((resource.clinicalStatus as Json | undefined)?.coding)
@@ -343,50 +347,36 @@ function noteText(input: {
   const n = (type: string) => input.counts[type] ?? 0;
   const parts = [
     `Records transferred from ${input.source}.`,
-    `Counts: ${n("Condition")} problems, ${n("AllergyIntolerance")} allergies, ${n("MedicationRequest") + n("MedicationStatement")} medications, ${n("Immunization")} immunizations, ${n("Observation")} observations.`,
+    `Counts: ${countPhrase(n("Condition"), "problem", "problems")}, ${countPhrase(n("AllergyIntolerance"), "allergy", "allergies")}, ${countPhrase(n("MedicationRequest") + n("MedicationStatement"), "medication", "medications")}, ${countPhrase(n("Immunization"), "immunization", "immunizations")}, ${countPhrase(n("Observation"), "observation", "observations")}.`,
     input.noted.length
-      ? `Medications listed here and not ordered because no drug matched: ${input.noted.join(", ")}.`
+      ? `Medications listed here and not ordered because no drug matched: ${readableList(input.noted)}.`
       : "Every active medication matched a drug or was already ordered.",
     input.inactive.length
-      ? `Inactive medications were not ordered: ${input.inactive.join(", ")}.`
+      ? `Inactive medications were not ordered: ${readableList(input.inactive)}.`
       : "",
-    input.documents.length
-      ? `Documents: ${input.documents.slice(0, 20).join(" | ")}`
-      : "No document text was included in this transfer.",
+    documentSummary(input.documents),
     input.immunizations.length
-      ? `Immunizations were not written as rows: ${input.immunizations.slice(0, 30).join(", ")}.`
+      ? `Immunizations were not written as rows: ${readableList(input.immunizations.slice(0, 30))}.`
       : "",
   ];
   return clip(parts.filter(Boolean).join(" "), 4000);
 }
 
-function attachmentLine(resource: Json): string[] {
-  const lines: string[] = [];
-  const fallback = conceptTitle(resource.type) || "Document";
-  for (const content of asObjects(resource.content)) {
-    const att = content.attachment;
-    if (!att || typeof att !== "object") continue;
-    const a = att as Json;
-    const title = typeof a.title === "string" && a.title.trim() ? clip(a.title, 120) : fallback;
-    const type = typeof a.contentType === "string" ? a.contentType.toLowerCase() : "";
-    const textual =
-      !type || type.startsWith("text/") || type.includes("xml") || type.includes("json");
-    if (!textual || typeof a.data !== "string" || !a.data) {
-      lines.push(title);
-      continue;
-    }
-    const raw = Buffer.from(a.data, "base64").toString("utf8");
-    if (!raw.trim() || raw.includes("\u0000")) {
-      lines.push(title);
-      continue;
-    }
-    const text = clip(
-      type.includes("html") || type.includes("xml") ? raw.replace(/<[^>]+>/g, " ") : raw,
-      500,
-    );
-    lines.push(text ? `${title}: ${text}` : title);
+function documentLabels(resources: readonly Json[]): string[] {
+  const out: string[] = [];
+  for (const resource of resources) {
+    if (resource.resourceType !== "DocumentReference" || enteredInError(resource)) continue;
+    const type = conceptTitle(resource.type);
+    const attachment = asObjects(resource.content)
+      .map((content) => content.attachment)
+      .find((att) => att && typeof att === "object" && typeof (att as Json).title === "string");
+    const title =
+      attachment && typeof attachment === "object" && typeof (attachment as Json).title === "string"
+        ? clip((attachment as Json).title as string, 120)
+        : "";
+    out.push(type || title || "Document");
   }
-  return lines;
+  return out;
 }
 
 /**
@@ -714,7 +704,7 @@ export async function deliverOpenMrs(
     api: string,
     path: string,
     mode: "fhir" | "json",
-    items: { key: string; body: Json }[],
+    items: { keys: string[]; body: Json }[],
     existing: Set<string> | null,
     listStatus: number | null,
   ) => {
@@ -723,14 +713,15 @@ export async function deliverOpenMrs(
       return;
     }
     for (const item of items) {
-      if (existing.has(item.key)) {
+      if (item.keys.some((key) => existing.has(key))) {
+        for (const key of item.keys) existing.add(key);
         push(resourceType, api, "skipped-duplicate", 200, true);
         continue;
       }
       try {
         const res = await request("POST", path, mode, item.body);
         if (res.ok) {
-          existing.add(item.key);
+          for (const key of item.keys) existing.add(key);
           push(resourceType, api, "created", res.status, true);
         } else push(resourceType, api, "failed", res.status, true);
       } catch {
@@ -739,7 +730,31 @@ export async function deliverOpenMrs(
     }
   };
 
-  const conditions: { key: string; body: Json }[] = [];
+  const conceptCache = new Map<string, boolean>();
+  const conceptResolves = async (source: string, code: string): Promise<boolean> => {
+    const cacheKey = `${source}\0${code}`;
+    const cached = conceptCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    try {
+      const res = await request(
+        "GET",
+        `/ws/rest/v1/concept?${new URLSearchParams({ source, code, limit: "1" })}`,
+        "json",
+      );
+      const yes = res.ok && resultsOf(res.json).length > 0;
+      conceptCache.set(cacheKey, yes);
+      return yes;
+    } catch {
+      conceptCache.set(cacheKey, false);
+      return false;
+    }
+  };
+  const resolvesAny = async (sources: readonly string[], code: string) => {
+    for (const source of sources) if (await conceptResolves(source, code)) return true;
+    return false;
+  };
+
+  const conditions: { keys: string[]; body: Json }[] = [];
   for (const resource of resources) {
     if (resource.resourceType !== "Condition" || enteredInError(resource)) continue;
     const title = conceptTitle(resource.code);
@@ -748,19 +763,28 @@ export async function deliverOpenMrs(
       continue;
     }
     const snomed = snomedOf(resource.code);
+    const icd = icdOf(resource.code);
     const onset = typeof resource.onsetDateTime === "string" ? resource.onsetDateTime : undefined;
+    // A coding OpenMRS cannot map becomes a condition with no concept and no visible name.
+    // Only keep a coding the dictionary actually has; otherwise send the source text alone.
+    let use: { system: string; code: string; display?: string; key: string } | null = null;
+    if (snomed && (await resolvesAny(["SNOMED CT", "SNOMED-CT"], snomed.code)))
+      use = { system: SYSTEM.SNOMED, ...snomed, key: `snomed:${snomed.code}` };
+    else if (icd && (await resolvesAny(["ICD-10-CM", "ICD-10-WHO"], icd.code)))
+      use = { system: SYSTEM.ICD10CM, ...icd, key: `icd:${icd.code}` };
+    const keys = [`text:${norm(title)}`, ...(use ? [use.key] : [])];
     conditions.push({
-      key: snomed ? `snomed:${snomed.code}` : `text:${norm(title)}`,
+      keys,
       body: {
         resourceType: "Condition",
         clinicalStatus: slimStatus(resource),
-        code: snomed
+        code: use
           ? {
               coding: [
                 {
-                  system: SYSTEM.SNOMED,
-                  code: snomed.code,
-                  ...(snomed.display ? { display: snomed.display } : {}),
+                  system: use.system,
+                  code: use.code,
+                  ...(use.display ? { display: use.display } : {}),
                 },
               ],
               text: title,
@@ -783,10 +807,12 @@ export async function deliverOpenMrs(
     if (listed.ok) {
       conditionKeys = new Set();
       for (const row of bundleResources(listed.json)) {
-        const snomed = snomedOf(row.code);
         const title = conceptTitle(row.code);
-        if (snomed) conditionKeys.add(`snomed:${snomed.code}`);
+        const snomed = snomedOf(row.code);
+        const icd = icdOf(row.code);
         if (title) conditionKeys.add(`text:${norm(title)}`);
+        if (snomed) conditionKeys.add(`snomed:${snomed.code}`);
+        if (icd) conditionKeys.add(`icd:${icd.code}`);
       }
     }
   } catch (err) {
@@ -802,7 +828,7 @@ export async function deliverOpenMrs(
     conditionStatus,
   );
 
-  const allergies: { key: string; body: Json }[] = [];
+  const allergies: { keys: string[]; body: Json }[] = [];
   for (const resource of resources) {
     if (resource.resourceType !== "AllergyIntolerance" || enteredInError(resource)) continue;
     const title = conceptTitle(resource.code);
@@ -812,7 +838,7 @@ export async function deliverOpenMrs(
     }
     const reactionText = manifestation(resource);
     allergies.push({
-      key: norm(title),
+      keys: [norm(title)],
       body: {
         allergen: {
           allergenType: allergenType(resource),
@@ -968,9 +994,7 @@ export async function deliverOpenMrs(
     (p): p is Extract<MedPlan, { kind: "inactive" }> => p.kind === "inactive",
   );
   const toOrder = plans.filter((p): p is Extract<MedPlan, { kind: "order" }> => p.kind === "order");
-  const documents = resources
-    .filter((r) => r.resourceType === "DocumentReference" && !enteredInError(r))
-    .flatMap(attachmentLine);
+  const documents = documentLabels(resources);
   const immunizations = resources
     .filter((r) => r.resourceType === "Immunization" && !enteredInError(r))
     .map((r) => conceptTitle(r.vaccineCode))

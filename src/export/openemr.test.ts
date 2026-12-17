@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearTokenCache } from "@/export/oauth";
+import { countPhrase, documentSummary } from "@/export/chart-note";
 import { deliverOpenEmr, mapMedication, mapPatient, mapVital } from "@/export/openemr";
 import type { TransferTarget } from "@/export/deliver";
 
@@ -239,6 +240,20 @@ const posted = (calls: Call[], path: string) =>
 describe("OpenEMR delivery", () => {
   beforeEach(() => clearTokenCache());
 
+  it("counts documents by type and pluralizes a single allergy", () => {
+    expect(
+      documentSummary([
+        "Progress Notes",
+        "Telephone Encounter",
+        "Progress Notes",
+        "Progress Notes",
+        "Significant Event",
+      ]),
+    ).toBe("Documents: 3 Progress Notes, 1 Significant Event, 1 Telephone Encounter");
+    expect(countPhrase(1, "allergy", "allergies")).toBe("1 allergy");
+    expect(countPhrase(2, "problem", "problems")).toBe("2 problems");
+  });
+
   it("maps demographics, a dated problem, and the latest vitals", () => {
     const mapped = mapPatient(JSON.parse(bundle).entry[0].resource);
     expect(mapped.ok).toBe(true);
@@ -322,7 +337,9 @@ describe("OpenEMR delivery", () => {
     expect(encounter.facility_id).toBe("3");
     const [note] = posted(mock.calls, "/soap_note");
     expect(note.subjective).toContain("synthea");
-    expect(note.objective).toContain(NOTE);
+    expect(note.objective).toBe("Documents: 1 Progress note");
+    expect(note.assessment).toContain("1 allergy");
+    expect(note.assessment).not.toContain("1 allergies");
     expect(note.subjective.length).toBeGreaterThan(1);
     const [vital] = posted(mock.calls, "/vital");
     expect(vital).toEqual({ bps: "120", bpd: "80", weight: "176.4" });
