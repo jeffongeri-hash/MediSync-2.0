@@ -52,14 +52,18 @@ moderate `1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, severe `1500AAAAAAAAAAAAAAAAAAA
 | Condition | `POST /ws/fhir2/R4/Condition` | SNOMED code, else the code text. Text-only is sent when there is no SNOMED coding |
 | AllergyIntolerance | `POST /ws/rest/v1/patient/{uuid}/allergy` | allergen text. FHIR create is not used |
 | Visit + note | `POST /ws/rest/v1/visit`, then `POST /ws/rest/v1/encounter` with a Visit Note | not deduped. One visit per send |
-| MedicationRequest, MedicationStatement | `POST /ws/rest/v1/order` when `GET /ws/rest/v1/drug?q=` matches the title exactly | drug uuid or drug name |
+| MedicationRequest, MedicationStatement | `POST /ws/rest/v1/order` when a drug matches generic plus strength | drug uuid or the same generic and strength |
 
 The encounter always includes `encounterProviders`. Without it OpenMRS stores a null provider. The note obs uses
 concept Text of encounter note and summarizes the source, counts, document titles and text, immunizations, and any
 medication that was not ordered.
 
-A drug title with no exact name match does not fail the job. The title is put in the visit note and the outcome is
-`noted, not ordered`. A second send skips a patient, condition, allergy, or order that is already on the chart, and
+A medication title comes from the codeable concept, else the bundled Medication, else `medicationReference.display`.
+Drug search uses the generic name (`levothyroxine` from `levothyroxine (SYNTHROID) 75 MCG PO TABS`): the brand in
+parentheses and dose-form words (PO, TABS, TABLET, CAPS, ER, and the like) are removed, and MCG matches microgram(s).
+The order is placed only when a returned drug has that generic and strength. Otherwise the title is put in the visit
+note and the outcome is `noted, not ordered`. `stopped` and `completed` medications are not ordered (`skipped-inactive`)
+and are named in the note. A second send skips a patient, condition, allergy, or order that is already on the chart, and
 still opens a new visit, so a noted medication is listed again.
 
 Allergy category `medication` is `DRUG`, `food` is `FOOD`, and anything else (including biologic) is `ENVIRONMENT`.

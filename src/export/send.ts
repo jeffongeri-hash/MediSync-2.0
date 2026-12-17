@@ -128,6 +128,7 @@ export async function sendTransfer(
         created: delivery ? Object.values(delivery.created).reduce((a, b) => a + b, 0) : 0,
         failed: delivery?.outcomes?.filter((o) => o.result === "failed").length ?? 0,
         noted: delivery?.outcomes?.filter((o) => o.result === "noted, not ordered").length ?? 0,
+        inactive: delivery?.outcomes?.filter((o) => o.result === "skipped-inactive").length ?? 0,
         error,
       },
     });

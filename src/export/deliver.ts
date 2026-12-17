@@ -249,7 +249,7 @@ export type DeliveryOutcome = {
   resourceType: string;
   /** OpenEMR standard API collection (patient, medical_problem, allergy, medication, encounter, soap_note, vital). */
   api: string;
-  result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered";
+  result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered" | "skipped-inactive";
   httpStatus: number | null;
 };
 

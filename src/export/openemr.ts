@@ -232,24 +232,45 @@ export function mapAllergy(resource: Json, transferDay: string): Mapped {
   };
 }
 
+function referenceTitle(ref: unknown, byUrl: ReadonlyMap<string, Json>): string {
+  if (!ref || typeof ref !== "object") return "";
+  const o = ref as Json;
+  if (typeof o.reference === "string") {
+    const fromBundle = conceptTitle(byUrl.get(o.reference)?.code);
+    if (fromBundle) return fromBundle;
+  }
+  return typeof o.display === "string" && o.display.trim() ? clip(o.display, 255) : "";
+}
+
+/** Codeable concept, else the bundled Medication, else medicationReference.display (Epic often sends only that). */
+export function medicationTitle(resource: Json, byUrl: ReadonlyMap<string, Json>): string {
+  return (
+    conceptTitle(resource.medicationCodeableConcept) ||
+    referenceTitle(resource.medicationReference, byUrl)
+  );
+}
+
+const inactiveMed = (resource: Json) =>
+  resource.status === "stopped" || resource.status === "completed";
+
 export function mapMedication(
   resource: Json,
   byUrl: ReadonlyMap<string, Json>,
   transferDay: string,
 ): Mapped {
-  let title = conceptTitle(resource.medicationCodeableConcept);
-  const ref = resource.medicationReference;
-  const pointer = ref && typeof ref === "object" ? (ref as Json).reference : undefined;
-  if (!title && typeof pointer === "string") title = conceptTitle(byUrl.get(pointer)?.code);
+  const title = medicationTitle(resource, byUrl);
   if (!title) return { ok: false };
   const beg =
     openEmrDateTime(firstDate(resource, ["authoredOn", "effectiveDateTime"])) ??
     `${transferDay} 00:00:00`;
   const endRaw = endDate(resource);
-  return {
-    ok: true,
-    body: { title, begdate: beg, enddate: endRaw ? openEmrDateTime(endRaw) : null, diagnosis: "" },
-  };
+  // A stopped or completed order must not stay open. Close it on the transfer day when the source has no end.
+  const end = endRaw
+    ? openEmrDateTime(endRaw)
+    : inactiveMed(resource)
+      ? `${transferDay} 00:00:00`
+      : null;
+  return { ok: true, body: { title, begdate: beg, enddate: end, diagnosis: "" } };
 }
 
 export function mapEncounter(date: string, sourceLabel: string, site: OpenEmrSite): Json {
@@ -323,6 +344,7 @@ export function mapSoap(input: {
   counts: Record<string, number>;
   documents: { title: string; text?: string }[];
   immunizations: string[];
+  inactiveMeds?: string[];
 }): Json {
   const n = (type: string) => input.counts[type] ?? 0;
   const meds = n("MedicationRequest") + n("MedicationStatement");
@@ -330,6 +352,17 @@ export function mapSoap(input: {
     .slice(0, 20)
     .map((d) => (d.text ? `${d.title}: ${d.text}` : d.title));
   const shots = input.immunizations.slice(0, 30);
+  const inactive = (input.inactiveMeds ?? []).slice(0, 30);
+  const plan = [
+    shots.length
+      ? `Review the transferred problems, allergies, and medications. Immunizations were not written as rows: ${shots.join(", ")}.`
+      : "Review the transferred problems, allergies, and medications. No immunizations were in this transfer.",
+    inactive.length
+      ? `Inactive medications were closed on the transfer day and not left active: ${inactive.join(", ")}.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
     subjective: clip(`Records transferred from ${input.sourceLabel}.`, 2000),
     objective: clip(
@@ -342,12 +375,7 @@ export function mapSoap(input: {
       `Counts: ${n("Condition")} problems, ${n("AllergyIntolerance")} allergies, ${meds} medications, ${n("Immunization")} immunizations, ${n("Observation")} observations, ${n("Procedure")} procedures, ${n("DiagnosticReport")} reports, ${n("Encounter")} source encounters.`,
       2000,
     ),
-    plan: clip(
-      shots.length
-        ? `Review the transferred problems, allergies, and medications. Immunizations were not written as rows: ${shots.join(", ")}.`
-        : "Review the transferred problems, allergies, and medications. No immunizations were in this transfer.",
-      4000,
-    ),
+    plan: clip(plan, 4000),
   };
 }
 
@@ -680,7 +708,8 @@ export async function deliverOpenEmr(
     let titles: string[];
     try {
       const listed = await request("GET", path);
-      if (!listed.ok) {
+      // OpenEMR 7.0.3 answers 404 with a JSON null body when the patient has no rows in the list.
+      if (!listed.ok && !(listed.status === 404 && listed.json == null)) {
         for (let i = 0; i < items.length; i++)
           push(resourceType, api, "failed", listed.status, true);
         return;
@@ -793,6 +822,16 @@ export async function deliverOpenEmr(
         counts,
         documents: documentsOf(resources),
         immunizations,
+        inactiveMeds: resources
+          .filter(
+            (r) =>
+              (r.resourceType === "MedicationRequest" ||
+                r.resourceType === "MedicationStatement") &&
+              inactiveMed(r) &&
+              !enteredInError(r),
+          )
+          .map((r) => medicationTitle(r, byUrl))
+          .filter(Boolean),
       }),
     );
     push("soap_note", "soap_note", note.ok ? "created" : "failed", note.status, false);

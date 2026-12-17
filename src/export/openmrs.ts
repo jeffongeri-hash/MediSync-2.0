@@ -200,12 +200,121 @@ function manifestation(resource: Json): string {
   return first ? conceptTitle(first) : "";
 }
 
+const DOSE_FORM = new Set([
+  "po",
+  "oral",
+  "tabs",
+  "tab",
+  "tablet",
+  "tablets",
+  "caps",
+  "cap",
+  "capsule",
+  "capsules",
+  "er",
+  "sr",
+  "xr",
+  "xl",
+  "dr",
+  "ir",
+  "cr",
+  "cd",
+  "la",
+  "sa",
+  "odt",
+  "soln",
+  "solution",
+  "susp",
+  "suspension",
+  "inj",
+  "injection",
+  "cream",
+  "oint",
+  "ointment",
+  "patch",
+  "supp",
+  "suppository",
+  "chew",
+  "chewable",
+  "lozenge",
+  "spray",
+  "drops",
+  "drop",
+  "gel",
+  "lotion",
+  "powder",
+  "syrup",
+  "elixir",
+  "iv",
+  "im",
+  "sq",
+  "sc",
+  "sl",
+  "pr",
+  "topical",
+  "ophth",
+  "otic",
+  "hfa",
+  "aer",
+  "aerosol",
+]);
+
+export type MedLabel = { generic: string; amount: string; unit: string };
+
+function normUnit(raw: string): string {
+  const u = raw.toLowerCase().replace(/μ/g, "u").replace(/µ/g, "u").replace(/\./g, "");
+  if (/^(mcg|ug|micrograms?)$/.test(u)) return "mcg";
+  if (u === "mg" || /^milligrams?$/.test(u)) return "mg";
+  if (u === "g" || /^grams?$/.test(u)) return "g";
+  if (u === "ml" || /^milliliters?$/.test(u)) return "ml";
+  if (/^units?$/.test(u)) return "unit";
+  return u;
+}
+
+function normAmount(raw: string): string {
+  const compact = raw.replace(/\s+/g, "");
+  if (compact.includes("-")) return compact.split("-").map(normAmount).join("-");
+  const n = Number(compact);
+  if (!Number.isFinite(n)) return compact;
+  return Number.isInteger(n) ? String(n) : String(n);
+}
+
+/**
+ * Epic titles look like "levothyroxine (SYNTHROID) 75 MCG PO TABS". The brand and dose form are dropped,
+ * and MCG is the same unit as microgram(s), so what remains can be compared with "Levothyroxine 75 micrograms".
+ */
+export function parseMedLabel(raw: string): MedLabel | null {
+  const tokens = raw
+    .replace(/\([^)]*\)/g, " ")
+    .split(/[\s,/]+/)
+    .map((t) => t.replace(/[.;:]+$/g, ""))
+    .filter((t) => t && !DOSE_FORM.has(t.toLowerCase()));
+  const at = tokens.findIndex((t) => /^\d/.test(t));
+  if (at <= 0) return null;
+  const generic = tokens.slice(0, at).join(" ").toLowerCase();
+  const m = /^(\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?)\s*([A-Za-zμµ]+)/.exec(
+    tokens.slice(at).join(" "),
+  );
+  if (!generic || !m?.[1] || !m[2]) return null;
+  return { generic, amount: normAmount(m[1]), unit: normUnit(m[2]) };
+}
+
+export function sameMed(a: MedLabel, b: MedLabel): boolean {
+  return a.generic === b.generic && a.amount === b.amount && a.unit === b.unit;
+}
+
 function medTitle(resource: Json, byUrl: ReadonlyMap<string, Json>): string {
   const coded = conceptTitle(resource.medicationCodeableConcept);
   if (coded) return coded;
   const ref = resource.medicationReference;
-  const pointer = ref && typeof ref === "object" ? (ref as Json).reference : undefined;
-  return typeof pointer === "string" ? conceptTitle(byUrl.get(pointer)?.code) : "";
+  if (!ref || typeof ref !== "object") return "";
+  const pointer = (ref as Json).reference;
+  if (typeof pointer === "string") {
+    const fromBundle = conceptTitle(byUrl.get(pointer)?.code);
+    if (fromBundle) return fromBundle;
+  }
+  const display = (ref as Json).display;
+  return typeof display === "string" && display.trim() ? clip(display, 255) : "";
 }
 
 function sigOf(resource: Json): string {
@@ -220,12 +329,14 @@ function sigOf(resource: Json): string {
 
 type MedPlan =
   | { kind: "noted"; resourceType: string; title: string }
+  | { kind: "inactive"; resourceType: string; title: string }
   | { kind: "order"; resourceType: string; title: string; drug: string; sig: string };
 
 function noteText(input: {
   source: string;
   counts: Record<string, number>;
   noted: string[];
+  inactive: string[];
   documents: string[];
   immunizations: string[];
 }): string {
@@ -235,7 +346,10 @@ function noteText(input: {
     `Counts: ${n("Condition")} problems, ${n("AllergyIntolerance")} allergies, ${n("MedicationRequest") + n("MedicationStatement")} medications, ${n("Immunization")} immunizations, ${n("Observation")} observations.`,
     input.noted.length
       ? `Medications listed here and not ordered because no drug matched: ${input.noted.join(", ")}.`
-      : "Every transferred medication matched a drug or was already ordered.",
+      : "Every active medication matched a drug or was already ordered.",
+    input.inactive.length
+      ? `Inactive medications were not ordered: ${input.inactive.join(", ")}.`
+      : "",
     input.documents.length
       ? `Documents: ${input.documents.slice(0, 20).join(" | ")}`
       : "No document text was included in this transfer.",
@@ -792,11 +906,16 @@ export async function deliverOpenMrs(
       push(resource.resourceType, "order", "failed", null, true);
       continue;
     }
+    if (resource.status === "stopped" || resource.status === "completed") {
+      plans.push({ kind: "inactive", resourceType: resource.resourceType, title });
+      continue;
+    }
+    const label = parseMedLabel(title);
     let drug: string | null = null;
     try {
       const found = await request(
         "GET",
-        `/ws/rest/v1/drug?${new URLSearchParams({ q: title, limit: "20" })}`,
+        `/ws/rest/v1/drug?${new URLSearchParams({ q: label?.generic || title, limit: "20" })}`,
         "json",
       );
       if (!found.ok) {
@@ -806,7 +925,10 @@ export async function deliverOpenMrs(
       const hit = resultsOf(found.json).find((row) => {
         const display = typeof row.display === "string" ? row.display : "";
         const drugName = typeof row.name === "string" ? row.name : "";
-        return norm(display) === norm(title) || norm(drugName) === norm(title);
+        if (norm(display) === norm(title) || norm(drugName) === norm(title)) return true;
+        if (!label) return false;
+        const candidate = parseMedLabel(display) ?? parseMedLabel(drugName);
+        return candidate ? sameMed(candidate, label) : false;
       });
       drug = hit ? idOf(hit.uuid) : null;
     } catch (err) {
@@ -820,7 +942,12 @@ export async function deliverOpenMrs(
       push(resource.resourceType, "order", "failed", orderStatus, true);
       continue;
     }
-    if (orders.uuids.has(drug) || orders.names.has(norm(title))) {
+    const already = [...orders.names].some((name) => {
+      if (norm(name) === norm(title)) return true;
+      const parsed = parseMedLabel(name);
+      return label && parsed ? sameMed(parsed, label) : false;
+    });
+    if (orders.uuids.has(drug) || already) {
       push(resource.resourceType, "order", "skipped-duplicate", 200, true);
       continue;
     }
@@ -837,6 +964,9 @@ export async function deliverOpenMrs(
   for (const resource of resources)
     counts[resource.resourceType as string] = (counts[resource.resourceType as string] ?? 0) + 1;
   const noted = plans.filter((p): p is Extract<MedPlan, { kind: "noted" }> => p.kind === "noted");
+  const inactive = plans.filter(
+    (p): p is Extract<MedPlan, { kind: "inactive" }> => p.kind === "inactive",
+  );
   const toOrder = plans.filter((p): p is Extract<MedPlan, { kind: "order" }> => p.kind === "order");
   const documents = resources
     .filter((r) => r.resourceType === "DocumentReference" && !enteredInError(r))
@@ -858,6 +988,7 @@ export async function deliverOpenMrs(
     if (!visit.ok || !visitUuid) {
       push("Encounter", "visit", "failed", visit.status, false);
       for (const plan of noted) push(plan.resourceType, "order", "failed", visit.status, true);
+      for (const plan of inactive) push(plan.resourceType, "order", "failed", visit.status, true);
       for (const plan of toOrder) push(plan.resourceType, "order", "failed", visit.status, true);
       return finish(patientUuid);
     }
@@ -876,6 +1007,7 @@ export async function deliverOpenMrs(
             source: sourceLabelOf(resources),
             counts,
             noted: noted.map((p) => p.title),
+            inactive: inactive.map((p) => p.title),
             documents,
             immunizations,
           }),
@@ -890,12 +1022,15 @@ export async function deliverOpenMrs(
     if (!encounter.ok || !encounterUuid) {
       push("DocumentReference", "encounter", "failed", encounter.status, false);
       for (const plan of noted) push(plan.resourceType, "order", "failed", encounter.status, true);
+      for (const plan of inactive)
+        push(plan.resourceType, "order", "failed", encounter.status, true);
       for (const plan of toOrder)
         push(plan.resourceType, "order", "failed", encounter.status, true);
       return finish(patientUuid);
     }
     push("DocumentReference", "encounter", "created", encounter.status, false);
     for (const plan of noted) push(plan.resourceType, "order", "noted, not ordered", null, false);
+    for (const plan of inactive) push(plan.resourceType, "order", "skipped-inactive", null, false);
   } catch (err) {
     return finish(patientUuid, reach(err));
   }

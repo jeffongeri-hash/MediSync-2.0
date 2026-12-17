@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearTokenCache } from "@/export/oauth";
-import { deliverOpenEmr, mapPatient, mapVital } from "@/export/openemr";
+import { deliverOpenEmr, mapMedication, mapPatient, mapVital } from "@/export/openemr";
 import type { TransferTarget } from "@/export/deliver";
 
 const SECRET = "s3cret-openemr";
@@ -373,5 +373,127 @@ describe("OpenEMR delivery", () => {
     });
     expect(delivery.outcomes?.find((o) => o.api === "allergy")?.result).toBe("created");
     expect(JSON.stringify(delivery)).not.toContain("Haley279");
+  });
+
+  it("posts after a null 404 list, uses a reference display, and closes a stopped medication", async () => {
+    clearTokenCache();
+    const display = "famotidine (PEPCID) 20 MG PO TABS";
+    const mapped = mapMedication(
+      {
+        resourceType: "MedicationRequest",
+        status: "active",
+        medicationReference: { reference: "Medication/e4a3", display },
+        authoredOn: "2021-06-01",
+      },
+      new Map(),
+      "2026-03-15",
+    );
+    expect(mapped.ok && mapped.body).toMatchObject({ title: display, enddate: null });
+    const stopped = mapMedication(
+      {
+        resourceType: "MedicationRequest",
+        status: "stopped",
+        medicationReference: { display: "lisinopril 10 MG PO TABS" },
+      },
+      new Map(),
+      "2026-03-15",
+    );
+    expect(stopped.ok && stopped.body.enddate).toBe("2026-03-15 00:00:00");
+
+    const text = JSON.stringify({
+      resourceType: "Bundle",
+      type: "transaction",
+      timestamp: "2026-03-15T00:00:00Z",
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            name: [{ use: "official", family: "Haley279", given: ["Arline53"] }],
+            gender: "female",
+            birthDate: "1973-02-15",
+          },
+        },
+        {
+          resource: {
+            resourceType: "Condition",
+            code: { text: "Essential hypertension" },
+            onsetDateTime: "2020-01-02",
+          },
+        },
+        { resource: { resourceType: "AllergyIntolerance", code: { text: "Peanuts" } } },
+        {
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            medicationReference: { reference: "Medication/e4a3", display },
+            authoredOn: "2021-06-01",
+          },
+        },
+        {
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "completed",
+            medicationReference: { display: "lisinopril 10 MG PO TABS" },
+            authoredOn: "2020-01-01",
+          },
+        },
+      ],
+    });
+    const calls: { url: string; method: string; body: string }[] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = String(init?.body ?? "");
+      calls.push({ url, method, body });
+      const path = new URL(url).pathname.replace(/^\/apis\/default/, "");
+      if (path.endsWith("/token"))
+        return new Response(JSON.stringify({ access_token: "tok", expires_in: 60 }));
+      if (path === "/api/patient" && method === "GET")
+        return new Response(JSON.stringify({ data: [] }));
+      if (path === "/api/patient" && method === "POST")
+        return new Response(JSON.stringify({ data: { pid: 4, uuid: "pu-4" } }), { status: 201 });
+      if (method === "GET" && /\/(medical_problem|allergy|medication)$/.test(path))
+        return new Response("null", {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        });
+      if (method === "POST")
+        return new Response(JSON.stringify({ data: { eid: 2 } }), { status: 201 });
+      return new Response("null", { status: 404 });
+    }) as unknown as typeof fetch;
+    const delivery = await deliverOpenEmr(target, text, { fetchFn });
+    expect(delivery.error).toBeNull();
+    const meds = calls.filter((c) => c.method === "POST" && c.url.endsWith("/medication"));
+    expect(meds).toHaveLength(2);
+    expect(JSON.parse(meds[0]!.body).title).toBe(display);
+    expect(JSON.parse(meds[1]!.body)).toMatchObject({
+      title: "lisinopril 10 MG PO TABS",
+      enddate: "2026-03-15 00:00:00",
+    });
+    const note = calls.find((c) => c.url.endsWith("/soap_note"));
+    expect(JSON.parse(note!.body).plan).toContain("lisinopril 10 MG PO TABS");
+
+    clearTokenCache();
+    const failed = await deliverOpenEmr(target, text, {
+      fetchFn: (async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const path = new URL(url).pathname.replace(/^\/apis\/default/, "");
+        if (path.endsWith("/token"))
+          return new Response(JSON.stringify({ access_token: "tok", expires_in: 60 }));
+        if (path === "/api/patient" && method === "GET")
+          return new Response(JSON.stringify({ data: [] }));
+        if (path === "/api/patient" && method === "POST")
+          return new Response(JSON.stringify({ data: { pid: 4, uuid: "pu-4" } }), { status: 201 });
+        if (method === "GET" && path.endsWith("/medication"))
+          return new Response(JSON.stringify({ error: "unavailable" }), { status: 500 });
+        if (method === "GET") return new Response(JSON.stringify({ data: [] }));
+        if (method === "POST")
+          return new Response(JSON.stringify({ data: { eid: 2 } }), { status: 201 });
+        return new Response("null", { status: 404 });
+      }) as unknown as typeof fetch,
+    });
+    expect(failed.outcomes?.filter((o) => o.api === "medication")).toEqual([
+      expect.objectContaining({ result: "failed", httpStatus: 500 }),
+      expect.objectContaining({ result: "failed", httpStatus: 500 }),
+    ]);
   });
 });

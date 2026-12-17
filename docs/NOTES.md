@@ -187,6 +187,8 @@ build container's network policy. Re-check when those hosts are reachable, and n
 - Standard immunization route is GET `/api/immunization` only. No clinical create for Immunization.
 - `list_options` sex is Male and Female. Race option ids include `white` and `Asian` (capital A). Ethnicity is
   `hisp_or_latin` / `not_hisp_or_latin`. Notes on those rows are the CDC codes.
+- A patient with no medication rows: `GET /api/patient/{pid}/medication` is HTTP 404 with body `null` (PHP notice
+  `Undefined variable $muuid`). The same 404 happens for an empty list on the other list GETs. Treat that as no rows.
 
 ## OpenMRS reference application 3.4.0 (2026-12-17)
 - Writes follow a live instance at `http://localhost:8400/openmrs` (admin user, FHIR2 + REST). Patient create is
@@ -197,3 +199,6 @@ build container's network policy. Re-check when those hosts are reachable, and n
   patient identifier type OpenMRS ID, care setting Outpatient, and `allergy.concept.*` system settings.
   Empty lookups use the reference-application uuids in `OPENMRS_FALLBACK`.
 - Unmatched drugs are listed in the visit note and reported as `noted, not ordered`. They are not a failed job.
+- Epic medication titles (`levothyroxine (SYNTHROID) 75 MCG PO TABS`) are matched to OpenMRS names
+  (`Levothyroxine 75 micrograms`) by generic plus strength after dropping the parenthetical brand and dose-form words.
+  `medicationReference.display` is the title when the bundle has no Medication resource.

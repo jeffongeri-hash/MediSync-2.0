@@ -60,7 +60,7 @@ with `TRANSFER_<NAME>_FACILITY`, `_FACILITY_ID`, `_BILLING_FACILITY`, `_PROVIDER
 | Patient | `POST /api/patient` | family name, given name, and `DOB` |
 | Condition | `POST /api/patient/{uuid}/medical_problem` | title |
 | AllergyIntolerance | `POST /api/patient/{uuid}/allergy` | title. `begdate` is `YYYY-MM-DD HH:MM:SS` |
-| MedicationRequest, MedicationStatement | `POST /api/patient/{pid}/medication` | title. Numeric pid, not the uuid |
+| MedicationRequest, MedicationStatement | `POST /api/patient/{pid}/medication` | title. Numeric pid, not the uuid. A 404 with a null body from the list GET means the list is empty |
 | one encounter | `POST /api/patient/{uuid}/encounter` | not deduped. Reason `MediSync transfer from <source>` |
 | SOAP note | `POST /api/patient/{pid}/encounter/{eid}/soap_note` | not deduped. Source, counts, document titles and text |
 | latest vital set | `POST /api/patient/{pid}/encounter/{eid}/vital` | weight in lb, height in inches, temperature in F |
@@ -80,8 +80,10 @@ status. Titles and note text are not stored there. The demo shows the counts.
 - Procedure, DiagnosticReport, and the source Encounter resources. Counts are in the SOAP assessment.
 - DocumentReference bytes. Titles and text excerpts are in the SOAP objective. There is no document upload.
 - Patient identifiers, including SSN and the source MRN.
-- Medication status. Stopped medications are still sent with `enddate` null unless the source has an end date, so
-  OpenEMR may show them as current.
+- A medication title comes from the codeable concept, else the bundled Medication, else `medicationReference.display`.
+  Epic requests often have only that display.
+- `stopped` and `completed` medications are posted with `enddate` set to the transfer day when the source has no end,
+  and their titles are repeated in the SOAP plan so they are not left active.
 - Sex other than male or female is sent as `Unknown`. A stock sex list only has Male and Female, so that write can
   fail with HTTP 400 and is recorded as a failed patient.
 - Race and ethnicity only when the CDC code maps to a stock list option (`white`, `Asian`, `hisp_or_latin`, …).

@@ -40,17 +40,19 @@ const pct = (n: number | null) => (n === null ? "–" : `${(n * 100).toFixed(1)}
 function outcomeSummary(d: Delivery): string | null {
   const rows = d.outcomes ?? [];
   if (!rows.length) return null;
-  const count = (result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered") =>
-    rows.filter((o) => o.result === result).length;
+  const count = (
+    result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered" | "skipped-inactive",
+  ) => rows.filter((o) => o.result === result).length;
   const failed = rows
     .filter((o) => o.result === "failed")
     .slice(0, 8)
     .map((o) => `${o.resourceType} ${o.api} HTTP ${o.httpStatus ?? "none"}`)
     .join("; ");
   const noted = count("noted, not ordered");
+  const inactive = count("skipped-inactive");
   return `${count("created")} written, ${count("skipped-duplicate")} already present${
     noted ? `, ${noted} noted but not ordered` : ""
-  }, ${count("failed")} failed${failed ? ` (${failed})` : ""}.`;
+  }${inactive ? `, ${inactive} inactive` : ""}, ${count("failed")} failed${failed ? ` (${failed})` : ""}.`;
 }
 const uuid = (v: string | undefined) => (z.uuid().safeParse(v).success ? v! : null);
 

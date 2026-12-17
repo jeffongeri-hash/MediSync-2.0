@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { TransferTarget } from "@/export/deliver";
-import { deliverOpenMrs, OPENMRS_FALLBACK, openMrsInstant } from "@/export/openmrs";
+import {
+  deliverOpenMrs,
+  OPENMRS_FALLBACK,
+  openMrsInstant,
+  parseMedLabel,
+  sameMed,
+} from "@/export/openmrs";
 
 const SECRET = "s3cret-openmrs";
 const NOTE = "Clinic progress text";
@@ -108,7 +114,10 @@ const bundle = JSON.stringify({
 
 type Call = { url: string; method: string; body: string; auth: string; type: string };
 
-function memoryOpenMrs(lookup: boolean) {
+function memoryOpenMrs(
+  lookup: boolean,
+  drugs?: Record<string, { uuid: string; display: string }[]>,
+) {
   const calls: Call[] = [];
   const patients: { id: string; family: string; given: string; birthDate: string }[] = [];
   const conditions: Record<string, unknown>[] = [];
@@ -206,8 +215,9 @@ function memoryOpenMrs(lookup: boolean) {
       return json(201, { uuid: "al-1" });
     }
     if (path.startsWith("/ws/rest/v1/drug")) {
-      const q = u.searchParams.get("q");
-      return rows(q === "Aspirin" ? [{ uuid: "drug-asp", display: "Aspirin" }] : []);
+      const q = (u.searchParams.get("q") ?? "").toLowerCase();
+      if (drugs) return rows(drugs[q] ?? []);
+      return rows(q === "aspirin" ? [{ uuid: "drug-asp", display: "Aspirin" }] : []);
     }
     if (path.startsWith("/ws/rest/v1/order") && method === "GET")
       return rows(
@@ -348,5 +358,78 @@ describe("OpenMRS delivery", () => {
     expect(mock.calls.some((c) => c.url.includes(OPENMRS_FALLBACK.idSource))).toBe(true);
     const [allergy] = bodies(mock.calls, "/ws/rest/v1/patient/pt-1/allergy");
     expect(allergy.severity.uuid).toBe(OPENMRS_FALLBACK.mild);
+  });
+
+  it("matches an Epic title on generic and strength and does not order a stopped medication", async () => {
+    const epic = "levothyroxine (SYNTHROID) 75 MCG PO TABS";
+    const parsed = parseMedLabel(epic);
+    expect(parsed).toEqual({ generic: "levothyroxine", amount: "75", unit: "mcg" });
+    expect(parseMedLabel("Levothyroxine 75 micrograms")).toEqual(parsed);
+    expect(
+      parsed &&
+        parseMedLabel("Levothyroxine 50 micrograms") &&
+        sameMed(parsed, parseMedLabel("Levothyroxine 50 micrograms")!),
+    ).toBe(false);
+    const stoppedTitle = "famotidine (PEPCID) 20 MG PO TABS";
+    const unmatched = "metformin (GLUCOPHAGE) 500 MG PO TABS";
+    const text = JSON.stringify({
+      resourceType: "Bundle",
+      type: "transaction",
+      timestamp: "2026-03-15T18:04:05Z",
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            name: [{ use: "official", family: "Haley279", given: ["Arline53"] }],
+            gender: "female",
+            birthDate: "1973-02-15",
+          },
+        },
+        {
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            medicationReference: { reference: "Medication/e1", display: epic },
+          },
+        },
+        {
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "stopped",
+            medicationReference: { reference: "Medication/e2", display: stoppedTitle },
+          },
+        },
+        {
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            medicationReference: { reference: "Medication/e3", display: unmatched },
+          },
+        },
+      ],
+    });
+    const mock = memoryOpenMrs(false, {
+      levothyroxine: [
+        { uuid: "drug-50", display: "Levothyroxine 50 micrograms" },
+        { uuid: "drug-75", display: "Levothyroxine 75 micrograms" },
+      ],
+      metformin: [{ uuid: "drug-met", display: "Lisinopril 10 mg" }],
+    });
+    const delivery = await deliverOpenMrs(target, text, { fetchFn: mock.fetchFn });
+    expect(delivery.error).toBeNull();
+    const queries = mock.calls
+      .filter((c) => c.url.includes("/drug?"))
+      .map((c) => new URL(c.url).searchParams.get("q"));
+    expect(queries).toContain("levothyroxine");
+    expect(queries).toContain("metformin");
+    expect(queries).not.toContain("famotidine");
+    const orders = bodies(mock.calls, "/ws/rest/v1/order");
+    expect(orders).toEqual([expect.objectContaining({ drug: "drug-75" })]);
+    expect(delivery.outcomes?.find((o) => o.result === "skipped-inactive")).toBeTruthy();
+    expect(delivery.outcomes?.filter((o) => o.result === "noted, not ordered")).toHaveLength(1);
+    const note = bodies(mock.calls, "/ws/rest/v1/encounter")[0].obs[0].value as string;
+    expect(note).toContain(stoppedTitle);
+    expect(note).toContain(unmatched);
+    expect(JSON.stringify(delivery)).not.toContain(epic);
   });
 });
