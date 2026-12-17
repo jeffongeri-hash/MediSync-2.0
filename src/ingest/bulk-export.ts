@@ -4,7 +4,7 @@ import { sha256 } from "@/ingest/source-summary";
 import type { Db } from "@/db";
 import { recordAudit } from "@/audit";
 import { remoteAllowHosts } from "@/export/deliver";
-import { clientCredentialsToken, type TargetAuth } from "@/export/oauth";
+import { clientCredentialsToken, type ClientCredentialsAuth } from "@/export/oauth";
 import { isLoopbackHost } from "@/security/net";
 import { ingestSource } from "@/ingest/ingest";
 import { runMapping } from "@/mapping/run";
@@ -130,7 +130,9 @@ export async function fetchBulkExport(
 }
 
 /** SMART Backend Services for a remote $export, from BULK_EXPORT_* . Absent when those vars are unset. */
-export function bulkAuth(env: Record<string, string | undefined> = process.env): TargetAuth | null {
+export function bulkAuth(
+  env: Record<string, string | undefined> = process.env,
+): ClientCredentialsAuth | null {
   const tokenUrl = env.BULK_EXPORT_TOKEN_URL?.trim();
   const clientId = env.BULK_EXPORT_CLIENT_ID?.trim();
   const clientSecret = env.BULK_EXPORT_CLIENT_SECRET?.trim();

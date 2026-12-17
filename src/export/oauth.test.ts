@@ -1,6 +1,11 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { clearTokenCache, clientAssertion, clientCredentialsToken } from "@/export/oauth";
+import {
+  clearTokenCache,
+  clientAssertion,
+  clientCredentialsToken,
+  passwordGrantToken,
+} from "@/export/oauth";
 import { postTransaction } from "@/export/deliver";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -55,7 +60,11 @@ describe("SMART backend services", () => {
         },
       },
       bundle,
-      { fetchFn, resolve: async () => ["93.184.216.34"], env: { NODE_ENV: "production", DEMO_MODE: "0" } },
+      {
+        fetchFn,
+        resolve: async () => ["93.184.216.34"],
+        env: { NODE_ENV: "production", DEMO_MODE: "0" },
+      },
     );
     expect(d.error).toBeNull();
     expect(auth).toBe("Bearer tok-1");
@@ -65,14 +74,53 @@ describe("SMART backend services", () => {
   it("reports a refused token without the response body", async () => {
     clearTokenCache();
     const fetchFn = (async () =>
-      new Response(JSON.stringify({ error: "invalid_client", error_description: "s3cret leaked" }), {
-        status: 401,
-      })) as unknown as typeof fetch;
+      new Response(
+        JSON.stringify({ error: "invalid_client", error_description: "s3cret leaked" }),
+        {
+          status: 401,
+        },
+      )) as unknown as typeof fetch;
     await expect(
       clientCredentialsToken(
-        { tokenUrl: "https://fhir.epic.com/oauth2/token", clientId: "other", clientSecret: "s3cret" },
+        {
+          tokenUrl: "https://fhir.epic.com/oauth2/token",
+          clientId: "other",
+          clientSecret: "s3cret",
+        },
         { allowHosts: ["fhir.epic.com"], fetchFn, resolve: async () => ["93.184.216.34"] },
       ),
     ).rejects.toThrow(/HTTP 401/);
+  });
+
+  it("sends an OpenEMR password grant and does not echo the password", async () => {
+    clearTokenCache();
+    let body = "";
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      body = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({ error: "invalid_grant", error_description: "s3cret-openemr leaked" }),
+        {
+          status: 401,
+        },
+      );
+    }) as unknown as typeof fetch;
+    await expect(
+      passwordGrantToken(
+        {
+          grant: "password",
+          tokenUrl: "http://localhost:8300/oauth2/default/token",
+          clientId: "medisync",
+          clientSecret: "s3cret-openemr",
+          username: "admin",
+          password: "s3cret-openemr",
+          scopes: "openid api:oemr",
+        },
+        { allowHosts: ["localhost"], fetchFn },
+      ),
+    ).rejects.toThrow(/HTTP 401/);
+    expect(body).toContain("grant_type=password");
+    expect(body).toContain("user_role=users");
+    expect(body).toContain("client_secret=s3cret-openemr");
+    expect(body).not.toContain("leaked");
   });
 });

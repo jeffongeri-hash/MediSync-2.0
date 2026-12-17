@@ -10,6 +10,8 @@ import {
   type Delivery,
   type TransferTarget,
 } from "@/export/deliver";
+import { deliverOpenEmr } from "@/export/openemr";
+import { deliverOpenMrs } from "@/export/openmrs";
 import { profileLabel } from "@/export/profiles";
 import { runTransfer } from "@/export/run";
 
@@ -93,7 +95,13 @@ export async function sendTransfer(
   else if (run.bundleSha256 !== approved.bundleSha256)
     error = "the record changed after the dry run was approved; run a new dry run";
   else {
-    delivery = await postTransaction(target, run.bundleText, fetchFn ? { fetchFn } : {});
+    const opts = fetchFn ? { fetchFn } : {};
+    delivery =
+      target.kind === "openemr"
+        ? await deliverOpenEmr(target, run.bundleText, opts)
+        : target.kind === "openmrs"
+          ? await deliverOpenMrs(target, run.bundleText, opts)
+          : await postTransaction(target, run.bundleText, opts);
     error = delivery.error;
   }
   await db.$transaction(async (tx) => {
@@ -118,6 +126,8 @@ export async function sendTransfer(
         delivered: !error,
         httpStatus: delivery?.httpStatus ?? null,
         created: delivery ? Object.values(delivery.created).reduce((a, b) => a + b, 0) : 0,
+        failed: delivery?.outcomes?.filter((o) => o.result === "failed").length ?? 0,
+        noted: delivery?.outcomes?.filter((o) => o.result === "noted, not ordered").length ?? 0,
         error,
       },
     });

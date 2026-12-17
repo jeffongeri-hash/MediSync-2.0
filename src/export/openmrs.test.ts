@@ -1,0 +1,352 @@
+import { describe, expect, it } from "vitest";
+import type { TransferTarget } from "@/export/deliver";
+import { deliverOpenMrs, OPENMRS_FALLBACK, openMrsInstant } from "@/export/openmrs";
+
+const SECRET = "s3cret-openmrs";
+const NOTE = "Clinic progress text";
+const LOOKUP_LOCATION = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const LOOKUP_PROVIDER = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const LOOKUP_VISIT = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+const LOOKUP_SOURCE = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+const LOOKUP_MILD = "ABCDEF0123456789ABCDEF0123456789ABCD";
+
+const target: TransferTarget = {
+  name: "openmrs",
+  label: "OpenMRS",
+  url: "http://localhost:8400/openmrs",
+  profile: "us-core",
+  kind: "openmrs",
+  auth: { grant: "basic", username: "admin", password: SECRET },
+};
+
+const bundle = JSON.stringify({
+  resourceType: "Bundle",
+  type: "transaction",
+  timestamp: "2026-03-15T18:04:05Z",
+  entry: [
+    {
+      resource: {
+        resourceType: "Patient",
+        name: [{ use: "official", family: "Haley279", given: ["Arline53"] }],
+        gender: "female",
+        birthDate: "1973-02-15",
+        identifier: [{ value: "MR-999" }],
+      },
+    },
+    {
+      resource: {
+        resourceType: "Condition",
+        clinicalStatus: {
+          coding: [
+            { system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" },
+          ],
+        },
+        code: {
+          text: "Essential hypertension",
+          coding: [
+            {
+              system: "http://snomed.info/sct",
+              code: "59621000",
+              display: "Essential hypertension",
+            },
+          ],
+        },
+        onsetDateTime: "2020-01-02",
+      },
+    },
+    {
+      resource: {
+        resourceType: "Condition",
+        code: { text: "Seasonal allergies" },
+      },
+    },
+    {
+      resource: {
+        resourceType: "AllergyIntolerance",
+        code: { text: "Peanuts" },
+        category: ["food"],
+        reaction: [{ severity: "mild", manifestation: [{ text: "Hives" }] }],
+      },
+    },
+    {
+      resource: {
+        resourceType: "MedicationRequest",
+        medicationCodeableConcept: { text: "Aspirin" },
+        dosageInstruction: [{ text: "81 mg daily" }],
+        status: "active",
+      },
+    },
+    {
+      resource: {
+        resourceType: "MedicationRequest",
+        medicationCodeableConcept: { text: "NoSuchDrug" },
+        status: "active",
+      },
+    },
+    {
+      resource: {
+        resourceType: "Provenance",
+        agent: [{ who: { display: "Source system: synthea" } }],
+      },
+    },
+    {
+      resource: {
+        resourceType: "DocumentReference",
+        content: [
+          {
+            attachment: {
+              contentType: "text/plain",
+              title: "Progress note",
+              data: Buffer.from(NOTE).toString("base64"),
+            },
+          },
+        ],
+      },
+    },
+  ],
+});
+
+type Call = { url: string; method: string; body: string; auth: string; type: string };
+
+function memoryOpenMrs(lookup: boolean) {
+  const calls: Call[] = [];
+  const patients: { id: string; family: string; given: string; birthDate: string }[] = [];
+  const conditions: Record<string, unknown>[] = [];
+  const allergies: { nonCodedAllergen: string }[] = [];
+  const orders: { uuid: string; display: string }[] = [];
+  const json = (status: number, body: unknown, type = "application/json") =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
+  const rows = (results: unknown[]) => json(200, { results });
+  const fetchFn = (async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = String(init?.body ?? "");
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url,
+      method,
+      body,
+      auth: headers.get("authorization") ?? "",
+      type: headers.get("content-type") ?? "",
+    });
+    const u = new URL(url);
+    const path = u.pathname.replace(/^\/openmrs/, "");
+    if (path.startsWith("/ws/rest/v1/location"))
+      return rows(lookup ? [{ uuid: LOOKUP_LOCATION, display: "Outpatient Clinic" }] : []);
+    if (path.startsWith("/ws/rest/v1/visittype"))
+      return rows(lookup ? [{ uuid: LOOKUP_VISIT, name: "Facility Visit" }] : []);
+    if (path.startsWith("/ws/rest/v1/encountertype")) return rows([]);
+    if (path.startsWith("/ws/rest/v1/provider"))
+      return rows(lookup ? [{ uuid: LOOKUP_PROVIDER, display: "Super User" }] : []);
+    if (path.startsWith("/ws/rest/v1/encounterrole")) return rows([]);
+    if (path.startsWith("/ws/rest/v1/idgen/identifiersource") && method === "GET")
+      return rows(lookup ? [{ uuid: LOOKUP_SOURCE, name: "OpenMRS ID Generator" }] : []);
+    if (path.includes("/identifier") && method === "POST")
+      return json(201, { identifier: "10001H" });
+    if (path.startsWith("/ws/rest/v1/patientidentifiertype")) return rows([]);
+    if (path.startsWith("/ws/rest/v1/caresetting")) return rows([]);
+    if (path.startsWith("/ws/rest/v1/systemsetting"))
+      return rows(
+        lookup ? [{ property: "allergy.concept.severity.mild", value: LOOKUP_MILD }] : [],
+      );
+    if (path === "/ws/fhir2/R4/Patient" && method === "GET") {
+      return json(
+        200,
+        {
+          resourceType: "Bundle",
+          type: "searchset",
+          entry: patients.map((p) => ({
+            resource: {
+              resourceType: "Patient",
+              id: p.id,
+              birthDate: p.birthDate,
+              name: [{ family: p.family, given: [p.given] }],
+            },
+          })),
+        },
+        "application/fhir+json",
+      );
+    }
+    if (path === "/ws/fhir2/R4/Patient" && method === "POST") {
+      const parsed = JSON.parse(body) as {
+        name: { family: string; given: string[] }[];
+        birthDate: string;
+      };
+      patients.push({
+        id: "pt-1",
+        family: parsed.name[0]!.family,
+        given: parsed.name[0]!.given[0]!,
+        birthDate: parsed.birthDate,
+      });
+      return json(201, { resourceType: "Patient", id: "pt-1" }, "application/fhir+json");
+    }
+    if (path.startsWith("/ws/fhir2/R4/Condition") && method === "GET") {
+      return json(
+        200,
+        {
+          resourceType: "Bundle",
+          type: "searchset",
+          entry: conditions.map((resource) => ({ resource })),
+        },
+        "application/fhir+json",
+      );
+    }
+    if (path === "/ws/fhir2/R4/Condition" && method === "POST") {
+      conditions.push(JSON.parse(body));
+      return json(
+        201,
+        { resourceType: "Condition", id: `cond-${conditions.length}` },
+        "application/fhir+json",
+      );
+    }
+    if (/\/patient\/[^/]+\/allergy$/.test(path) && method === "GET")
+      return rows(allergies.map((a) => ({ allergen: { nonCodedAllergen: a.nonCodedAllergen } })));
+    if (/\/patient\/[^/]+\/allergy$/.test(path) && method === "POST") {
+      const parsed = JSON.parse(body) as { allergen: { nonCodedAllergen: string } };
+      allergies.push({ nonCodedAllergen: parsed.allergen.nonCodedAllergen });
+      return json(201, { uuid: "al-1" });
+    }
+    if (path.startsWith("/ws/rest/v1/drug")) {
+      const q = u.searchParams.get("q");
+      return rows(q === "Aspirin" ? [{ uuid: "drug-asp", display: "Aspirin" }] : []);
+    }
+    if (path.startsWith("/ws/rest/v1/order") && method === "GET")
+      return rows(
+        orders.map((o) => ({ uuid: o.uuid, drug: { uuid: o.uuid, display: o.display } })),
+      );
+    if (path === "/ws/rest/v1/order" && method === "POST") {
+      const parsed = JSON.parse(body) as { drug: string };
+      orders.push({ uuid: parsed.drug, display: "Aspirin" });
+      return json(201, { uuid: "ord-1" });
+    }
+    if (path === "/ws/rest/v1/visit" && method === "POST") return json(201, { uuid: "vis-1" });
+    if (path === "/ws/rest/v1/encounter" && method === "POST") return json(201, { uuid: "enc-1" });
+    return json(404, { error: { message: "missing" } });
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls };
+}
+
+const bodies = (calls: Call[], path: string) =>
+  calls
+    .filter(
+      (c) => c.method === "POST" && new URL(c.url).pathname.replace(/^\/openmrs/, "") === path,
+    )
+    .map((c) => JSON.parse(c.body));
+
+describe("OpenMRS delivery", () => {
+  it("uses 36-character reference-application fallbacks", () => {
+    for (const [name, value] of Object.entries(OPENMRS_FALLBACK))
+      expect(value, name).toHaveLength(36);
+    expect(openMrsInstant("2026-03-15T18:04:05Z", "2026-01-01")).toBe(
+      "2026-03-15T18:04:05.000+0000",
+    );
+    expect(openMrsInstant(undefined, "2026-03-15")).toBe("2026-03-15T00:00:00.000+0000");
+  });
+
+  it("looks up reference data, writes the chart, and notes an unmatched medication", async () => {
+    const mock = memoryOpenMrs(true);
+    const header = `Basic ${Buffer.from(`admin:${SECRET}`).toString("base64")}`;
+    const first = await deliverOpenMrs(target, bundle, { fetchFn: mock.fetchFn });
+    expect(first.error).toBeNull();
+    expect(first.targetPatientId).toBe("pt-1");
+    expect(mock.calls.every((c) => c.auth === header)).toBe(true);
+    expect(mock.calls.every((c) => !c.url.includes(SECRET))).toBe(true);
+    const patientPosts = bodies(mock.calls, "/ws/fhir2/R4/Patient");
+    expect(patientPosts).toHaveLength(1);
+    expect(patientPosts[0].identifier).toHaveLength(1);
+    expect(patientPosts[0].identifier[0].value).toBe("10001H");
+    expect(JSON.stringify(patientPosts[0])).not.toContain("MR-999");
+    expect(patientPosts[0].identifier[0].extension[0].valueReference.reference).toBe(
+      `Location/${LOOKUP_LOCATION}`,
+    );
+    expect(
+      mock.calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.url.includes(`/idgen/identifiersource/${LOOKUP_SOURCE}/identifier`),
+      ),
+    ).toBe(true);
+    expect(patientPosts[0].name).toEqual([
+      { use: "official", family: "Haley279", given: ["Arline53"] },
+    ]);
+    const conditions = bodies(mock.calls, "/ws/fhir2/R4/Condition");
+    expect(conditions[0].code.coding[0]).toMatchObject({
+      system: "http://snomed.info/sct",
+      code: "59621000",
+    });
+    expect(conditions[0].subject).toEqual({ reference: "Patient/pt-1" });
+    expect(conditions[1].code).toEqual({ text: "Seasonal allergies" });
+    expect(conditions[1].code.coding).toBeUndefined();
+    const [allergy] = bodies(mock.calls, "/ws/rest/v1/patient/pt-1/allergy");
+    expect(allergy.allergen).toMatchObject({
+      allergenType: "FOOD",
+      nonCodedAllergen: "Peanuts",
+      codedAllergen: { uuid: OPENMRS_FALLBACK.otherAllergen },
+    });
+    expect(allergy.severity.uuid).toBe(LOOKUP_MILD);
+    expect(allergy.reactions[0].reactionNonCoded).toBe("Hives");
+    const [visit] = bodies(mock.calls, "/ws/rest/v1/visit");
+    expect(visit).toMatchObject({
+      patient: "pt-1",
+      visitType: LOOKUP_VISIT,
+      location: LOOKUP_LOCATION,
+      startDatetime: "2026-03-15T18:04:05.000+0000",
+    });
+    const [encounter] = bodies(mock.calls, "/ws/rest/v1/encounter");
+    expect(encounter.encounterProviders).toEqual([
+      { provider: LOOKUP_PROVIDER, encounterRole: OPENMRS_FALLBACK.encounterRole },
+    ]);
+    expect(encounter.obs[0].value).toContain("synthea");
+    expect(encounter.obs[0].value).toContain("NoSuchDrug");
+    expect(encounter.obs[0].value).toContain(NOTE);
+    expect(encounter.encounterType).toBe(OPENMRS_FALLBACK.encounterType);
+    const [order] = bodies(mock.calls, "/ws/rest/v1/order");
+    expect(order).toMatchObject({
+      type: "drugorder",
+      drug: "drug-asp",
+      encounter: "enc-1",
+      orderer: LOOKUP_PROVIDER,
+      dosingInstructions: "81 mg daily",
+      quantity: 30,
+      quantityUnits: OPENMRS_FALLBACK.tablet,
+      careSetting: OPENMRS_FALLBACK.careSetting,
+    });
+    expect(first.outcomes?.find((o) => o.result === "noted, not ordered")?.resourceType).toBe(
+      "MedicationRequest",
+    );
+    expect(first.created.MedicationRequest).toBe(1);
+    const report = JSON.stringify(first);
+    expect(report).not.toContain(SECRET);
+    expect(report).not.toContain("Haley279");
+    expect(report).not.toContain(NOTE);
+    expect(report).not.toContain("NoSuchDrug");
+
+    const second = await deliverOpenMrs(target, bundle, { fetchFn: mock.fetchFn });
+    expect(second.error).toBeNull();
+    expect(second.outcomes?.find((o) => o.api === "Patient")?.result).toBe("skipped-duplicate");
+    expect(
+      second.outcomes?.filter((o) => o.api === "Condition" && o.result === "skipped-duplicate"),
+    ).toHaveLength(2);
+    expect(second.outcomes?.find((o) => o.api === "allergy")?.result).toBe("skipped-duplicate");
+    expect(
+      second.outcomes?.find((o) => o.result === "skipped-duplicate" && o.api === "order"),
+    ).toBeTruthy();
+    expect(second.outcomes?.filter((o) => o.result === "noted, not ordered")).toHaveLength(1);
+    expect(bodies(mock.calls, "/ws/fhir2/R4/Patient")).toHaveLength(1);
+    expect(bodies(mock.calls, "/ws/fhir2/R4/Condition")).toHaveLength(2);
+    expect(bodies(mock.calls, "/ws/rest/v1/order")).toHaveLength(1);
+    expect(bodies(mock.calls, "/ws/rest/v1/visit")).toHaveLength(2);
+  });
+
+  it("falls back to the reference-application ids when lookups are empty", async () => {
+    const mock = memoryOpenMrs(false);
+    const delivery = await deliverOpenMrs(target, bundle, { fetchFn: mock.fetchFn });
+    expect(delivery.error).toBeNull();
+    const [patient] = bodies(mock.calls, "/ws/fhir2/R4/Patient");
+    expect(patient.identifier[0].extension[0].valueReference.reference).toBe(
+      `Location/${OPENMRS_FALLBACK.location}`,
+    );
+    expect(mock.calls.some((c) => c.url.includes(OPENMRS_FALLBACK.idSource))).toBe(true);
+    const [allergy] = bodies(mock.calls, "/ws/rest/v1/patient/pt-1/allergy");
+    expect(allergy.severity.uuid).toBe(OPENMRS_FALLBACK.mild);
+  });
+});
