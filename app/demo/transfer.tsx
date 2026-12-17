@@ -37,6 +37,27 @@ const JOB = {
 } as const;
 
 const pct = (n: number | null) => (n === null ? "–" : `${(n * 100).toFixed(1)}%`);
+function outcomeSummary(d: Delivery): string | null {
+  const rows = d.outcomes ?? [];
+  if (!rows.length) return null;
+  const count = (
+    result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered" | "skipped-inactive",
+  ) => rows.filter((o) => o.result === result).length;
+  const failed = rows
+    .filter((o) => o.result === "failed")
+    .slice(0, 8)
+    .map((o) => `${o.resourceType} ${o.api} HTTP ${o.httpStatus ?? "none"}`)
+    .join("; ");
+  const noted = count("noted, not ordered");
+  const inactive = count("skipped-inactive");
+  const concepts = rows.filter((o) => o.note === "concept created").length;
+  const hidden = rows.filter((o) => o.note === "created (non-coded; hidden in O3 chart)").length;
+  return `${count("created")} written, ${count("skipped-duplicate")} already present${
+    noted ? `, ${noted} noted but not ordered` : ""
+  }${inactive ? `, ${inactive} inactive` : ""}${concepts ? `, ${concepts} concepts created` : ""}${
+    hidden ? `, ${hidden} non-coded and hidden in the OpenMRS chart` : ""
+  }, ${count("failed")} failed${failed ? ` (${failed})` : ""}.`;
+}
 const uuid = (v: string | undefined) => (z.uuid().safeParse(v).success ? v! : null);
 
 export async function TransferSection({
@@ -213,6 +234,9 @@ export async function TransferSection({
                   {delivery?.error ?? delivered.error}. Run a new dry run to try again.
                 </p>
               )}
+              {delivery && outcomeSummary(delivery) ? (
+                <p className="fine">{outcomeSummary(delivery)}</p>
+              ) : null}
             </div>
           ) : dry.status === "SUCCEEDED" && dry.dryRun && targets.length ? (
             <form action={approveAndSend} className="pick">
@@ -236,8 +260,8 @@ export async function TransferSection({
           ) : !targets.length && !configError ? (
             <p className="fine">
               No receiving EHR is configured. Set TRANSFER_TARGETS and TRANSFER_&lt;NAME&gt;_URL
-              (see .env.example), and run the mock EHR B with{" "}
-              <span className="mono">pnpm mock:ehrb</span>.
+              (see .env.example). The mock EHR B is <span className="mono">pnpm mock:ehrb</span>.
+              OpenEMR and OpenMRS setup is in docs/OPENEMR_TARGET.md and docs/OPENMRS_TARGET.md.
             </p>
           ) : null}
         </>

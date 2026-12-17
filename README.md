@@ -68,7 +68,9 @@ Copy `.env.example` and fill in what you use. Empty values are fine for a local 
 | `SESSION_COOKIE_SAMESITE` | `none` only for an EHR that opens the app in a cross-site iframe (HTTPS). Default Lax. |
 | `TRANSFER_TARGETS`, `TRANSFER_<NAME>_URL`, `TRANSFER_<NAME>_LABEL`, `TRANSFER_<NAME>_PROFILE` | Receiving EHRs. Loopback mock (`pnpm mock:ehrb` on port 4020) works with no extra flag. `PROFILE` is `us-core` (default), `epic`, or `oracle`. |
 | `TRANSFER_<NAME>_REMOTE` | `1` allows that target's host over HTTPS. Private, loopback, and link-local addresses are still refused. Unset: remote send is off. |
-| `TRANSFER_<NAME>_TOKEN_URL`, `TRANSFER_<NAME>_CLIENT_ID`, `TRANSFER_<NAME>_PRIVATE_KEY` or `TRANSFER_<NAME>_CLIENT_SECRET`, `TRANSFER_<NAME>_SCOPES` | Optional SMART Backend Services client credentials for that target. A private key is sent as an RS384 JWT. Bulk `$export` may call the same allowlisted hosts. |
+| `TRANSFER_<NAME>_TOKEN_URL`, `TRANSFER_<NAME>_CLIENT_ID`, `TRANSFER_<NAME>_PRIVATE_KEY` or `TRANSFER_<NAME>_CLIENT_SECRET`, `TRANSFER_<NAME>_SCOPES` | Optional SMART Backend Services client credentials for a FHIR target. A private key is sent as an RS384 JWT. Bulk `$export` may call the same allowlisted hosts. |
+| `TRANSFER_<NAME>_KIND` | `fhir` (default), `openemr`, or `openmrs`. OpenEMR and OpenMRS translate the approved bundle into that product's write API. Setup: `docs/OPENEMR_TARGET.md`, `docs/OPENMRS_TARGET.md`. |
+| `TRANSFER_<NAME>_USERNAME`, `TRANSFER_<NAME>_PASSWORD` | OpenEMR password grant, or OpenMRS HTTP Basic. Not used for FHIR targets. |
 | `TRUST_PROXY` | `1` behind a load balancer that sets `X-Forwarded-For`, so per-IP rate limits see the client. |
 
 ## Prepare for EHR review

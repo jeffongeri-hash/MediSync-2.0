@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { postTransaction, transferTargets, TransferTargetError } from "@/export/deliver";
 
-const target = { name: "ehrb", label: "EHR B", url: "http://127.0.0.1:4020/fhir", profile: "us-core" as const };
+const target = {
+  name: "ehrb",
+  label: "EHR B",
+  url: "http://127.0.0.1:4020/fhir",
+  profile: "us-core" as const,
+};
 const bundle = JSON.stringify({
   resourceType: "Bundle",
   type: "transaction",
@@ -40,8 +45,24 @@ describe("transfer targets", () => {
         TRANSFER_EHR_C_URL: "http://localhost:4030/fhir",
       }),
     ).toEqual([
-      { name: "ehrb", label: "EHR B (mock)", url: "http://127.0.0.1:4020/fhir", profile: "us-core", remote: false, auth: null },
-      { name: "ehr-c", label: "ehr-c", url: "http://localhost:4030/fhir", profile: "us-core", remote: false, auth: null },
+      {
+        name: "ehrb",
+        label: "EHR B (mock)",
+        url: "http://127.0.0.1:4020/fhir",
+        profile: "us-core",
+        kind: "fhir",
+        remote: false,
+        auth: null,
+      },
+      {
+        name: "ehr-c",
+        label: "ehr-c",
+        url: "http://localhost:4030/fhir",
+        profile: "us-core",
+        kind: "fhir",
+        remote: false,
+        auth: null,
+      },
     ]);
     expect(transferTargets({})).toEqual([]);
   });
@@ -52,10 +73,18 @@ describe("transfer targets", () => {
       /not a loopback test server/,
     );
     expect(() =>
-      transferTargets({ TRANSFER_TARGETS: "epic", TRANSFER_EPIC_URL: "http://fhir.epic.com/api", TRANSFER_EPIC_REMOTE: "1" }),
+      transferTargets({
+        TRANSFER_TARGETS: "epic",
+        TRANSFER_EPIC_URL: "http://fhir.epic.com/api",
+        TRANSFER_EPIC_REMOTE: "1",
+      }),
     ).toThrow(/https/);
     expect(() =>
-      transferTargets({ TRANSFER_TARGETS: "epic", TRANSFER_EPIC_URL: "https://10.0.0.8/api", TRANSFER_EPIC_REMOTE: "1" }),
+      transferTargets({
+        TRANSFER_TARGETS: "epic",
+        TRANSFER_EPIC_URL: "https://10.0.0.8/api",
+        TRANSFER_EPIC_REMOTE: "1",
+      }),
     ).toThrow(/blocked/);
     const [epic] = transferTargets({
       TRANSFER_TARGETS: "epic",
@@ -78,6 +107,79 @@ describe("transfer targets", () => {
     expect(() => transferTargets({ TRANSFER_TARGETS: "ehrb" })).toThrow(TransferTargetError);
     expect(() => transferTargets({ TRANSFER_TARGETS: "ehrb" })).toThrow(/TRANSFER_EHRB_URL/);
     expect(() => transferTargets({ TRANSFER_TARGETS: "Bad Name" })).toThrow(/invalid name/);
+  });
+
+  it("allows an OpenEMR loopback target and requires the password grant", () => {
+    const [oe] = transferTargets({
+      TRANSFER_TARGETS: "openemr",
+      TRANSFER_OPENEMR_KIND: "openemr",
+      TRANSFER_OPENEMR_URL: "http://localhost:8300/apis/default/",
+      TRANSFER_OPENEMR_TOKEN_URL: "http://localhost:8300/oauth2/default/token",
+      TRANSFER_OPENEMR_CLIENT_ID: "medisync",
+      TRANSFER_OPENEMR_CLIENT_SECRET: "super-secret-value",
+      TRANSFER_OPENEMR_USERNAME: "admin",
+      TRANSFER_OPENEMR_PASSWORD: "pass",
+      TRANSFER_OPENEMR_SCOPES: "openid api:oemr",
+    });
+    expect(oe).toMatchObject({
+      name: "openemr",
+      url: "http://localhost:8300/apis/default",
+      kind: "openemr",
+      remote: false,
+      site: { facility: "Your Clinic Name Here", facilityId: "3", providerId: "1" },
+      auth: { grant: "password", username: "admin" },
+    });
+    expect(() =>
+      transferTargets({
+        TRANSFER_TARGETS: "openemr",
+        TRANSFER_OPENEMR_KIND: "openemr",
+        TRANSFER_OPENEMR_URL: "http://localhost:8300/apis/default",
+        TRANSFER_OPENEMR_TOKEN_URL: "http://localhost:8300/oauth2/default/token",
+        TRANSFER_OPENEMR_CLIENT_ID: "medisync",
+        TRANSFER_OPENEMR_CLIENT_SECRET: "super-secret-value",
+        TRANSFER_OPENEMR_USERNAME: "admin",
+      }),
+    ).toThrow(/TRANSFER_OPENEMR_PASSWORD/);
+    expect(() =>
+      transferTargets({
+        TRANSFER_TARGETS: "openemr",
+        TRANSFER_OPENEMR_KIND: "openemr",
+        TRANSFER_OPENEMR_URL: "http://localhost:8300/apis/default",
+        TRANSFER_OPENEMR_CLIENT_SECRET: "super-secret-value",
+      }),
+    ).toThrow(/TRANSFER_OPENEMR_PASSWORD/);
+  });
+
+  it("allows an OpenMRS loopback target with HTTP Basic and no token URL", () => {
+    const [mrs] = transferTargets({
+      TRANSFER_TARGETS: "openmrs",
+      TRANSFER_OPENMRS_KIND: "openmrs",
+      TRANSFER_OPENMRS_URL: "http://localhost:8400/openmrs/",
+      TRANSFER_OPENMRS_USERNAME: "admin",
+      TRANSFER_OPENMRS_PASSWORD: "pass",
+    });
+    expect(mrs).toMatchObject({
+      url: "http://localhost:8400/openmrs",
+      kind: "openmrs",
+      remote: false,
+      auth: { grant: "basic", username: "admin" },
+    });
+    expect(mrs?.auth && "tokenUrl" in mrs.auth).toBe(false);
+    expect(() =>
+      transferTargets({
+        TRANSFER_TARGETS: "openmrs",
+        TRANSFER_OPENMRS_KIND: "openmrs",
+        TRANSFER_OPENMRS_URL: "http://localhost:8400/openmrs",
+        TRANSFER_OPENMRS_USERNAME: "admin",
+      }),
+    ).toThrow(/TRANSFER_OPENMRS_PASSWORD/);
+    expect(() =>
+      transferTargets({
+        TRANSFER_TARGETS: "openmrs",
+        TRANSFER_OPENMRS_KIND: "nope",
+        TRANSFER_OPENMRS_URL: "http://localhost:8400/openmrs",
+      }),
+    ).toThrow(/must be fhir, openemr, or openmrs/);
   });
 });
 

@@ -174,3 +174,31 @@ build container's network policy. Re-check when those hosts are reachable, and n
   covers about 56% of seeded SNOMED CT conditions; NLM's official map needs a UMLS license, so it is not vendored);
   the official HL7 FHIR validator (Java; hl7.org was blocked from the build container); C-CDA templates beyond the
   Synthea sections (unknown templates stay `unmapped_section`); an allowlisted remote receiving-EHR path.
+
+## OpenEMR 7.0.3 Standard API (2026-12-17)
+- Source: https://github.com/openemr/openemr/blob/rel-703/API_README.md and `_rest_routes.inc.php` (standard routes).
+  Password-grant example omits `client_secret` (confidential clients may use HTTP Basic). This app sends
+  `client_id` and `client_secret` in the body, which a live 7.0.3 confidential client accepted.
+- Live 7.0.3 rejects an allergy or medication `begdate` that is date-only or uses `T`. We send `YYYY-MM-DD HH:MM:SS`.
+  Medical problems stay `YYYY-MM-DD`. Swagger examples show date-only for all three.
+- Encounter create example returns `data.encounter` and `data.uuid`. A live 7.0.3 returned `data.eid` and `data.euuid`.
+  We accept both. `pos_code` in the example is `0`; the live write used `11`.
+- Vital units in the swagger schema: weight lb, height inches, temperature F.
+- Standard immunization route is GET `/api/immunization` only. No clinical create for Immunization.
+- `list_options` sex is Male and Female. Race option ids include `white` and `Asian` (capital A). Ethnicity is
+  `hisp_or_latin` / `not_hisp_or_latin`. Notes on those rows are the CDC codes.
+- A patient with no medication rows: `GET /api/patient/{pid}/medication` is HTTP 404 with body `null` (PHP notice
+  `Undefined variable $muuid`). The same 404 happens for an empty list on the other list GETs. Treat that as no rows.
+
+## OpenMRS reference application 3.4.0 (2026-12-17)
+- Writes follow a live instance at `http://localhost:8400/openmrs` (admin user, FHIR2 + REST). Patient create is
+  FHIR2 after an idgen identifier. AllergyIntolerance FHIR create is not used; allergies go to the REST allergy
+  resource with the non-coded allergen. Medications are drug orders and need an encounter.
+- Runtime lookup: location tag `Login Location`, visit type Facility Visit, encounter type Visit Note, provider
+  Super User (then the username), encounter role Clinician, idgen source whose name contains OpenMRS ID,
+  patient identifier type OpenMRS ID, care setting Outpatient, and `allergy.concept.*` system settings.
+  Empty lookups use the reference-application uuids in `OPENMRS_FALLBACK`.
+- Unmatched drugs are listed in the visit note and reported as `noted, not ordered`. They are not a failed job.
+- Epic medication titles (`levothyroxine (SYNTHROID) 75 MCG PO TABS`) are matched to OpenMRS names
+  (`Levothyroxine 75 micrograms`) by generic plus strength after dropping the parenthetical brand and dose-form words.
+  `medicationReference.display` is the title when the bundle has no Medication resource.
