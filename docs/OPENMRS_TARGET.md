@@ -49,7 +49,7 @@ moderate `1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, severe `1500AAAAAAAAAAAAAAAAAAA
 | Bundle | OpenMRS | Match on re-send |
 | --- | --- | --- |
 | Patient | idgen `POST .../identifier` with `{}`, then `POST /ws/fhir2/R4/Patient` | `family`, `given`, and `birthdate`. The source MRN is not sent |
-| Condition | `POST /ws/fhir2/R4/Condition` | SNOMED or ICD-10 only when `GET /ws/rest/v1/concept?source=&code=` finds it. Otherwise `code.text` alone, so the chart name is the source text. Re-send matches that text |
+| Condition | `POST /ws/rest/v1/condition` | `condition.coded` is the concept uuid when `GET /ws/rest/v1/concept?source=&code=` finds it. Otherwise `condition.nonCoded` is the source text, which is what the chart displays. Re-send matches `nonCoded` or the coded uuid/display |
 | AllergyIntolerance | `POST /ws/rest/v1/patient/{uuid}/allergy` | allergen text. FHIR create is not used |
 | Visit + note | `POST /ws/rest/v1/visit`, then `POST /ws/rest/v1/encounter` with a Visit Note | not deduped. One visit per send |
 | MedicationRequest, MedicationStatement | `POST /ws/rest/v1/order` when a drug matches generic plus strength | drug uuid or the same generic and strength |

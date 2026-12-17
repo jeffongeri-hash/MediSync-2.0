@@ -195,24 +195,30 @@ function memoryOpenMrs(
       });
       return json(201, { resourceType: "Patient", id: "pt-1" }, "application/fhir+json");
     }
-    if (path.startsWith("/ws/fhir2/R4/Condition") && method === "GET") {
-      return json(
-        200,
-        {
-          resourceType: "Bundle",
-          type: "searchset",
-          entry: conditions.map((resource) => ({ resource })),
-        },
-        "application/fhir+json",
-      );
-    }
-    if (path === "/ws/fhir2/R4/Condition" && method === "POST") {
-      conditions.push(JSON.parse(body));
-      return json(
-        201,
-        { resourceType: "Condition", id: `cond-${conditions.length}` },
-        "application/fhir+json",
-      );
+    if (path.startsWith("/ws/rest/v1/condition") && method === "GET") return rows(conditions);
+    if (path === "/ws/rest/v1/condition" && method === "POST") {
+      const parsed = JSON.parse(body) as {
+        condition: { nonCoded?: string; coded?: string };
+        clinicalStatus?: string;
+        verificationStatus?: string;
+        onsetDate?: string;
+        endDate?: string;
+      };
+      const uuid = `cond-${conditions.length + 1}`;
+      const nonCoded = parsed.condition.nonCoded;
+      const coded = parsed.condition.coded;
+      conditions.push({
+        uuid,
+        display: nonCoded ?? "Essential hypertension",
+        condition: nonCoded
+          ? { nonCoded }
+          : { coded: { uuid: coded, display: "Essential hypertension" } },
+        clinicalStatus: parsed.clinicalStatus,
+        verificationStatus: parsed.verificationStatus,
+        onsetDate: parsed.onsetDate,
+        ...(parsed.endDate ? { endDate: parsed.endDate } : {}),
+      });
+      return json(201, { uuid });
     }
     if (/\/patient\/[^/]+\/allergy$/.test(path) && method === "GET")
       return rows(allergies.map((a) => ({ allergen: { nonCodedAllergen: a.nonCodedAllergen } })));
@@ -285,14 +291,21 @@ describe("OpenMRS delivery", () => {
     expect(patientPosts[0].name).toEqual([
       { use: "official", family: "Haley279", given: ["Arline53"] },
     ]);
-    const conditions = bodies(mock.calls, "/ws/fhir2/R4/Condition");
-    expect(conditions[0].code.coding[0]).toMatchObject({
-      system: "http://snomed.info/sct",
-      code: "59621000",
+    const conditions = bodies(mock.calls, "/ws/rest/v1/condition");
+    expect(conditions[0]).toMatchObject({
+      patient: "pt-1",
+      condition: { coded: "concept-htn" },
+      clinicalStatus: "ACTIVE",
+      verificationStatus: "CONFIRMED",
+      onsetDate: "2020-01-02",
     });
-    expect(conditions[0].subject).toEqual({ reference: "Patient/pt-1" });
-    expect(conditions[1].code).toEqual({ text: "Seasonal allergies" });
-    expect(conditions[1].code.coding).toBeUndefined();
+    expect(conditions[1]).toMatchObject({
+      patient: "pt-1",
+      condition: { nonCoded: "Seasonal allergies" },
+      clinicalStatus: "ACTIVE",
+      onsetDate: "2026-03-15",
+    });
+    expect(conditions[1].condition.coded).toBeUndefined();
     const [allergy] = bodies(mock.calls, "/ws/rest/v1/patient/pt-1/allergy");
     expect(allergy.allergen).toMatchObject({
       allergenType: "FOOD",
@@ -350,7 +363,7 @@ describe("OpenMRS delivery", () => {
     ).toBeTruthy();
     expect(second.outcomes?.filter((o) => o.result === "noted, not ordered")).toHaveLength(1);
     expect(bodies(mock.calls, "/ws/fhir2/R4/Patient")).toHaveLength(1);
-    expect(bodies(mock.calls, "/ws/fhir2/R4/Condition")).toHaveLength(2);
+    expect(bodies(mock.calls, "/ws/rest/v1/condition")).toHaveLength(2);
     expect(bodies(mock.calls, "/ws/rest/v1/order")).toHaveLength(1);
     expect(bodies(mock.calls, "/ws/rest/v1/visit")).toHaveLength(2);
   });
@@ -417,12 +430,30 @@ describe("OpenMRS delivery", () => {
         {
           resource: {
             resourceType: "Condition",
+            clinicalStatus: {
+              coding: [
+                {
+                  system: "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                  code: "resolved",
+                },
+              ],
+            },
+            verificationStatus: {
+              coding: [
+                {
+                  system: "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                  code: "provisional",
+                },
+              ],
+            },
             code: {
               text: "Acute bronchitis",
               coding: [
                 { system: "http://snomed.info/sct", code: "32398004", display: "Bronchitis" },
               ],
             },
+            onsetDateTime: "2019-03-01",
+            abatementDateTime: "2024-05-01",
           },
         },
         {
@@ -459,13 +490,17 @@ describe("OpenMRS delivery", () => {
     expect(note).toContain(stoppedTitle);
     expect(note).toContain(unmatched);
     expect(JSON.stringify(delivery)).not.toContain(epic);
-    const posted = bodies(mock.calls, "/ws/fhir2/R4/Condition");
-    expect(posted.find((c) => c.code.text === "Acute bronchitis").code).toEqual({
-      text: "Acute bronchitis",
+    const posted = bodies(mock.calls, "/ws/rest/v1/condition");
+    expect(posted.find((c) => c.condition.nonCoded === "Acute bronchitis")).toMatchObject({
+      condition: { nonCoded: "Acute bronchitis" },
+      clinicalStatus: "INACTIVE",
+      verificationStatus: "PROVISIONAL",
+      onsetDate: "2019-03-01",
+      endDate: "2024-05-01",
     });
-    expect(posted.find((c) => c.code.text === "Essential hypertension").code.coding[0].code).toBe(
-      "59621000",
-    );
+    expect(posted.find((c) => c.condition.coded === "concept-htn").condition).toEqual({
+      coded: "concept-htn",
+    });
     expect(
       mock.calls.some(
         (c) => c.url.includes("source=SNOMED+CT") || c.url.includes("source=SNOMED%20CT"),
@@ -475,6 +510,6 @@ describe("OpenMRS delivery", () => {
     expect(
       again.outcomes?.filter((o) => o.api === "Condition" && o.result === "skipped-duplicate"),
     ).toHaveLength(2);
-    expect(bodies(mock.calls, "/ws/fhir2/R4/Condition")).toHaveLength(2);
+    expect(bodies(mock.calls, "/ws/rest/v1/condition")).toHaveLength(2);
   });
 });

@@ -73,21 +73,25 @@ function coded(cc: unknown, system: string): { code: string; display?: string } 
 const snomedOf = (cc: unknown) => coded(cc, SYSTEM.SNOMED);
 const icdOf = (cc: unknown) => coded(cc, SYSTEM.ICD10CM);
 
-function slimStatus(resource: Json): Json {
-  const coding = asObjects((resource.clinicalStatus as Json | undefined)?.coding)
-    .filter((c) => typeof c.code === "string")
-    .map((c) => ({
-      system:
-        typeof c.system === "string"
-          ? c.system
-          : "http://terminology.hl7.org/CodeSystem/condition-clinical",
-      code: c.code as string,
-    }));
-  return {
-    coding: coding.length
-      ? coding
-      : [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
-  };
+function statusCode(resource: Json, field: "clinicalStatus" | "verificationStatus"): string {
+  const code = asObjects((resource[field] as Json | undefined)?.coding).find(
+    (c) => typeof c.code === "string",
+  )?.code;
+  return typeof code === "string" ? code : "";
+}
+
+/** OpenMRS REST condition clinical status. Resolved stays INACTIVE, not an active problem. */
+function openMrsClinical(resource: Json): "ACTIVE" | "INACTIVE" {
+  const code = statusCode(resource, "clinicalStatus");
+  if (code === "inactive" || code === "remission" || code === "resolved") return "INACTIVE";
+  return "ACTIVE";
+}
+
+function openMrsVerification(resource: Json): "CONFIRMED" | "PROVISIONAL" {
+  const code = statusCode(resource, "verificationStatus");
+  if (code === "provisional" || code === "unconfirmed" || code === "differential")
+    return "PROVISIONAL";
+  return "CONFIRMED";
 }
 
 function enteredInError(resource: Json): boolean {
@@ -381,7 +385,7 @@ function documentLabels(resources: readonly Json[]): string[] {
 
 /**
  * Writes one approved bundle into OpenMRS. Re-sending matches the patient on family, given, and birth date,
- * conditions on SNOMED or text, allergies on allergen text, and orders on drug. A medication with no exact
+ * conditions on non-coded text or concept uuid, allergies on allergen text, and orders on drug. A medication with no exact
  * drug match is written into the visit note and reported as noted, not ordered. Each send adds one visit.
  */
 export async function deliverOpenMrs(
@@ -730,28 +734,30 @@ export async function deliverOpenMrs(
     }
   };
 
-  const conceptCache = new Map<string, boolean>();
-  const conceptResolves = async (source: string, code: string): Promise<boolean> => {
+  const conceptCache = new Map<string, string | null>();
+  const findConcept = async (source: string, code: string): Promise<string | null> => {
     const cacheKey = `${source}\0${code}`;
-    const cached = conceptCache.get(cacheKey);
-    if (cached !== undefined) return cached;
+    if (conceptCache.has(cacheKey)) return conceptCache.get(cacheKey) ?? null;
     try {
       const res = await request(
         "GET",
         `/ws/rest/v1/concept?${new URLSearchParams({ source, code, limit: "1" })}`,
         "json",
       );
-      const yes = res.ok && resultsOf(res.json).length > 0;
-      conceptCache.set(cacheKey, yes);
-      return yes;
+      const uuid = res.ok ? idOf(resultsOf(res.json)[0]?.uuid) : null;
+      conceptCache.set(cacheKey, uuid);
+      return uuid;
     } catch {
-      conceptCache.set(cacheKey, false);
-      return false;
+      conceptCache.set(cacheKey, null);
+      return null;
     }
   };
-  const resolvesAny = async (sources: readonly string[], code: string) => {
-    for (const source of sources) if (await conceptResolves(source, code)) return true;
-    return false;
+  const findAnyConcept = async (sources: readonly string[], code: string) => {
+    for (const source of sources) {
+      const uuid = await findConcept(source, code);
+      if (uuid) return uuid;
+    }
+    return null;
   };
 
   const conditions: { keys: string[]; body: Json }[] = [];
@@ -764,34 +770,29 @@ export async function deliverOpenMrs(
     }
     const snomed = snomedOf(resource.code);
     const icd = icdOf(resource.code);
-    const onset = typeof resource.onsetDateTime === "string" ? resource.onsetDateTime : undefined;
-    // A coding OpenMRS cannot map becomes a condition with no concept and no visible name.
-    // Only keep a coding the dictionary actually has; otherwise send the source text alone.
-    let use: { system: string; code: string; display?: string; key: string } | null = null;
-    if (snomed && (await resolvesAny(["SNOMED CT", "SNOMED-CT"], snomed.code)))
-      use = { system: SYSTEM.SNOMED, ...snomed, key: `snomed:${snomed.code}` };
-    else if (icd && (await resolvesAny(["ICD-10-CM", "ICD-10-WHO"], icd.code)))
-      use = { system: SYSTEM.ICD10CM, ...icd, key: `icd:${icd.code}` };
-    const keys = [`text:${norm(title)}`, ...(use ? [use.key] : [])];
+    // FHIR2 drops code.text when the coding does not resolve, leaving a blank chart name.
+    // REST accepts a concept uuid or nonCoded text, and the O3 widget renders both.
+    const conceptUuid = snomed
+      ? await findAnyConcept(["SNOMED CT", "SNOMED-CT"], snomed.code)
+      : null;
+    const codedUuid =
+      conceptUuid ?? (icd ? await findAnyConcept(["ICD-10-CM", "ICD-10-WHO"], icd.code) : null);
+    const onset = fullDay(
+      typeof resource.onsetDateTime === "string" ? resource.onsetDateTime : undefined,
+    );
+    const end = fullDay(
+      typeof resource.abatementDateTime === "string" ? resource.abatementDateTime : undefined,
+    );
+    const keys = [`text:${norm(title)}`, ...(codedUuid ? [`concept:${codedUuid}`] : [])];
     conditions.push({
       keys,
       body: {
-        resourceType: "Condition",
-        clinicalStatus: slimStatus(resource),
-        code: use
-          ? {
-              coding: [
-                {
-                  system: use.system,
-                  code: use.code,
-                  ...(use.display ? { display: use.display } : {}),
-                },
-              ],
-              text: title,
-            }
-          : { text: title },
-        subject: { reference: `Patient/${patientUuid}` },
-        onsetDateTime: fullDay(onset) ? onset : day,
+        patient: patientUuid,
+        condition: codedUuid ? { coded: codedUuid } : { nonCoded: title },
+        clinicalStatus: openMrsClinical(resource),
+        verificationStatus: openMrsVerification(resource),
+        onsetDate: onset ?? day,
+        ...(end ? { endDate: end } : {}),
       },
     });
   }
@@ -800,19 +801,31 @@ export async function deliverOpenMrs(
   try {
     const listed = await request(
       "GET",
-      `/ws/fhir2/R4/Condition?patient=${encodeURIComponent(patientUuid)}&_count=200`,
-      "fhir",
+      `/ws/rest/v1/condition?${new URLSearchParams({ patientUuid, v: "full", limit: "100" })}`,
+      "json",
     );
     conditionStatus = listed.status;
     if (listed.ok) {
       conditionKeys = new Set();
-      for (const row of bundleResources(listed.json)) {
-        const title = conceptTitle(row.code);
-        const snomed = snomedOf(row.code);
-        const icd = icdOf(row.code);
-        if (title) conditionKeys.add(`text:${norm(title)}`);
-        if (snomed) conditionKeys.add(`snomed:${snomed.code}`);
-        if (icd) conditionKeys.add(`icd:${icd.code}`);
+      for (const row of resultsOf(listed.json)) {
+        const condition = row.condition;
+        if (condition && typeof condition === "object") {
+          const c = condition as Json;
+          if (typeof c.nonCoded === "string" && c.nonCoded.trim())
+            conditionKeys.add(`text:${norm(c.nonCoded)}`);
+          const codedValue = c.coded;
+          if (typeof codedValue === "string" && idOf(codedValue))
+            conditionKeys.add(`concept:${codedValue}`);
+          else if (codedValue && typeof codedValue === "object") {
+            const id = idOf((codedValue as Json).uuid);
+            if (id) conditionKeys.add(`concept:${id}`);
+            const display = (codedValue as Json).display;
+            if (typeof display === "string" && display.trim())
+              conditionKeys.add(`text:${norm(display)}`);
+          }
+        }
+        if (typeof row.display === "string" && row.display.trim())
+          conditionKeys.add(`text:${norm(row.display)}`);
       }
     }
   } catch (err) {
@@ -821,8 +834,8 @@ export async function deliverOpenMrs(
   await postEach(
     "Condition",
     "Condition",
-    "/ws/fhir2/R4/Condition",
-    "fhir",
+    "/ws/rest/v1/condition",
+    "json",
     conditions,
     conditionKeys,
     conditionStatus,
