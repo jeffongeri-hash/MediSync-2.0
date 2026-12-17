@@ -73,6 +73,19 @@ function coded(cc: unknown, system: string): { code: string; display?: string } 
 const snomedOf = (cc: unknown) => coded(cc, SYSTEM.SNOMED);
 const icdOf = (cc: unknown) => coded(cc, SYSTEM.ICD10CM);
 
+const CONDITION_TAG = /\s*\((?:finding|disorder|situation|cms\/hcc)\)/gi;
+
+/** Drop Synthea semantic tags so "Anaemia (finding)" can match a concept named "Anaemia". */
+export function cleanConditionName(raw: string): string {
+  return raw.replace(CONDITION_TAG, " ").replace(/\s+/g, " ").trim();
+}
+
+const NAME_CLASS = new Set(["diagnosis", "finding", "symptom"]);
+
+const CONCEPT_DATATYPE_NA = "8d4a4c94-c2cc-11de-8d13-0010c6dffd0f";
+const CONCEPT_CLASS_DIAGNOSIS = "8d4918b0-c2cc-11de-8d13-0010c6dffd0f";
+const CONCEPT_MAP_SAME_AS = "35543629-7d8c-11e1-909d-c80aa9edcf4e";
+
 function statusCode(resource: Json, field: "clinicalStatus" | "verificationStatus"): string {
   const code = asObjects((resource[field] as Json | undefined)?.coding).find(
     (c) => typeof c.code === "string",
@@ -435,8 +448,9 @@ export async function deliverOpenMrs(
     result: DeliveryOutcome["result"],
     httpStatus: number | null,
     count: boolean,
+    note?: DeliveryOutcome["note"],
   ) => {
-    outcomes.push({ resourceType, api, result, httpStatus });
+    outcomes.push({ resourceType, api, result, httpStatus, ...(note ? { note } : {}) });
     if (count && result === "created") created[resourceType] = (created[resourceType] ?? 0) + 1;
   };
 
@@ -708,7 +722,7 @@ export async function deliverOpenMrs(
     api: string,
     path: string,
     mode: "fhir" | "json",
-    items: { keys: string[]; body: Json }[],
+    items: { keys: string[]; body: Json; note?: DeliveryOutcome["note"] }[],
     existing: Set<string> | null,
     listStatus: number | null,
   ) => {
@@ -726,7 +740,7 @@ export async function deliverOpenMrs(
         const res = await request("POST", path, mode, item.body);
         if (res.ok) {
           for (const key of item.keys) existing.add(key);
-          push(resourceType, api, "created", res.status, true);
+          push(resourceType, api, "created", res.status, true, item.note);
         } else push(resourceType, api, "failed", res.status, true);
       } catch {
         push(resourceType, api, "failed", null, true);
@@ -759,8 +773,140 @@ export async function deliverOpenMrs(
     }
     return null;
   };
+  const findConceptByName = async (display: string): Promise<string | null> => {
+    const cleaned = cleanConditionName(display);
+    if (!cleaned) return null;
+    const cacheKey = `name\0${norm(cleaned)}`;
+    if (conceptCache.has(cacheKey)) return conceptCache.get(cacheKey) ?? null;
+    try {
+      const res = await request(
+        "GET",
+        `/ws/rest/v1/concept?${new URLSearchParams({
+          q: cleaned,
+          v: "custom:(uuid,display,conceptClass:(display))",
+          limit: "20",
+        })}`,
+        "json",
+      );
+      const hit = (res.ok ? resultsOf(res.json) : []).find((row) => {
+        const klass = row.conceptClass;
+        const className =
+          klass && typeof klass === "object"
+            ? String((klass as Json).display ?? (klass as Json).name ?? "")
+            : typeof klass === "string"
+              ? klass
+              : "";
+        if (!NAME_CLASS.has(norm(className))) return false;
+        const name = typeof row.display === "string" ? row.display : "";
+        return norm(cleanConditionName(name)) === norm(cleaned);
+      });
+      const uuid = hit ? idOf(hit.uuid) : null;
+      conceptCache.set(cacheKey, uuid);
+      return uuid;
+    } catch {
+      conceptCache.set(cacheKey, null);
+      return null;
+    }
+  };
+  const lookupNamed = async (path: string, name: string, fallback: string): Promise<string> => {
+    try {
+      const res = await request(
+        "GET",
+        `${path}?${new URLSearchParams({ q: name, limit: "20" })}`,
+        "json",
+      );
+      if (!res.ok) return fallback;
+      return byName(resultsOf(res.json), name) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  let conceptMeta: {
+    datatype: string;
+    conceptClass: string;
+    sameAs: string;
+    source: string | null;
+  } | null = null;
+  const metaForConcepts = async () => {
+    if (conceptMeta) return conceptMeta;
+    let source: string | null = null;
+    for (const name of ["SNOMED CT", "SNOMED-CT"]) {
+      source = await lookupNamed("/ws/rest/v1/conceptsource", name, "").then((id) => id || null);
+      if (source) break;
+    }
+    conceptMeta = {
+      datatype: await lookupNamed("/ws/rest/v1/conceptdatatype", "N/A", CONCEPT_DATATYPE_NA),
+      conceptClass: await lookupNamed(
+        "/ws/rest/v1/conceptclass",
+        "Diagnosis",
+        CONCEPT_CLASS_DIAGNOSIS,
+      ),
+      sameAs: await lookupNamed("/ws/rest/v1/conceptmaptype", "SAME-AS", CONCEPT_MAP_SAME_AS),
+      source,
+    };
+    return conceptMeta;
+  };
+  const referenceTerm = async (
+    sourceUuid: string,
+    code: string,
+    name: string,
+  ): Promise<string | null> => {
+    try {
+      const listed = await request(
+        "GET",
+        `/ws/rest/v1/conceptreferenceterm?${new URLSearchParams({ q: code, limit: "20" })}`,
+        "json",
+      );
+      const found = (listed.ok ? resultsOf(listed.json) : []).find(
+        (row) => String(row.code ?? "") === code,
+      );
+      const existing = found ? idOf(found.uuid) : null;
+      if (existing) return existing;
+      const made = await request("POST", "/ws/rest/v1/conceptreferenceterm", "json", {
+        code,
+        name,
+        conceptSource: sourceUuid,
+      });
+      const uuid =
+        made.ok && made.json && typeof made.json === "object"
+          ? idOf((made.json as Json).uuid)
+          : null;
+      return uuid;
+    } catch {
+      return null;
+    }
+  };
+  const createConcept = async (
+    display: string,
+    snomedCode: string | null,
+  ): Promise<string | null> => {
+    const meta = await metaForConcepts();
+    let term: string | null = null;
+    if (snomedCode && meta.source) term = await referenceTerm(meta.source, snomedCode, display);
+    const body: Json = {
+      names: [{ name: display, locale: "en", conceptNameType: "FULLY_SPECIFIED" }],
+      datatype: meta.datatype,
+      conceptClass: meta.conceptClass,
+      ...(term ? { mappings: [{ conceptReferenceTerm: term, conceptMapType: meta.sameAs }] } : {}),
+    };
+    try {
+      const made = await request("POST", "/ws/rest/v1/concept", "json", body);
+      const uuid =
+        made.ok && made.json && typeof made.json === "object"
+          ? idOf((made.json as Json).uuid)
+          : null;
+      if (uuid && snomedCode) {
+        conceptCache.set(`SNOMED CT\0${snomedCode}`, uuid);
+        conceptCache.set(`SNOMED-CT\0${snomedCode}`, uuid);
+      }
+      if (uuid) conceptCache.set(`name\0${norm(display)}`, uuid);
+      return uuid;
+    } catch {
+      return null;
+    }
+  };
 
-  const conditions: { keys: string[]; body: Json }[] = [];
+  const conditions: { keys: string[]; body: Json; note?: DeliveryOutcome["note"] }[] = [];
   for (const resource of resources) {
     if (resource.resourceType !== "Condition" || enteredInError(resource)) continue;
     const title = conceptTitle(resource.code);
@@ -770,25 +916,36 @@ export async function deliverOpenMrs(
     }
     const snomed = snomedOf(resource.code);
     const icd = icdOf(resource.code);
-    // FHIR2 drops code.text when the coding does not resolve, leaving a blank chart name.
-    // REST accepts a concept uuid or nonCoded text, and the O3 widget renders both.
-    const conceptUuid = snomed
-      ? await findAnyConcept(["SNOMED CT", "SNOMED-CT"], snomed.code)
-      : null;
-    const codedUuid =
-      conceptUuid ?? (icd ? await findAnyConcept(["ICD-10-CM", "ICD-10-WHO"], icd.code) : null);
+    const cleaned = cleanConditionName(title);
+    // The O3 Conditions widget reads FHIR2, which returns code: null for a nonCoded condition.
+    // A name search, then an optional local concept, is what makes the row visible.
+    let codedUuid = snomed ? await findAnyConcept(["SNOMED CT", "SNOMED-CT"], snomed.code) : null;
+    codedUuid ??= icd ? await findAnyConcept(["ICD-10-CM", "ICD-10-WHO"], icd.code) : null;
+    let note: DeliveryOutcome["note"];
+    if (!codedUuid) codedUuid = await findConceptByName(title);
+    if (!codedUuid && target.createConcepts) {
+      codedUuid = await createConcept(cleaned || title, snomed?.code ?? null);
+      if (codedUuid) note = "concept created";
+    }
+    if (!codedUuid) note = "created (non-coded; hidden in O3 chart)";
     const onset = fullDay(
       typeof resource.onsetDateTime === "string" ? resource.onsetDateTime : undefined,
     );
     const end = fullDay(
       typeof resource.abatementDateTime === "string" ? resource.abatementDateTime : undefined,
     );
-    const keys = [`text:${norm(title)}`, ...(codedUuid ? [`concept:${codedUuid}`] : [])];
+    const label = cleaned || title;
+    const keys = [
+      `text:${norm(title)}`,
+      `text:${norm(label)}`,
+      ...(codedUuid ? [`concept:${codedUuid}`] : []),
+    ];
     conditions.push({
       keys,
+      ...(note ? { note } : {}),
       body: {
         patient: patientUuid,
-        condition: codedUuid ? { coded: codedUuid } : { nonCoded: title },
+        condition: codedUuid ? { coded: codedUuid } : { nonCoded: label },
         clinicalStatus: openMrsClinical(resource),
         verificationStatus: openMrsVerification(resource),
         onsetDate: onset ?? day,

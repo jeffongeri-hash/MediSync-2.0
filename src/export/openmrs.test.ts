@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TransferTarget } from "@/export/deliver";
 import {
+  cleanConditionName,
   deliverOpenMrs,
   OPENMRS_FALLBACK,
   openMrsInstant,
@@ -117,12 +118,15 @@ type Call = { url: string; method: string; body: string; auth: string; type: str
 function memoryOpenMrs(
   lookup: boolean,
   drugs?: Record<string, { uuid: string; display: string }[]>,
+  names?: Record<string, { uuid: string; display: string; conceptClass: string }[]>,
 ) {
   const calls: Call[] = [];
   const patients: { id: string; family: string; given: string; birthDate: string }[] = [];
   const conditions: Record<string, unknown>[] = [];
   const allergies: { nonCodedAllergen: string }[] = [];
   const orders: { uuid: string; display: string }[] = [];
+  const terms: { uuid: string; code: string }[] = [];
+  const made: { uuid: string; code?: string }[] = [];
   const json = (status: number, body: unknown, type = "application/json") =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
   const rows = (results: unknown[]) => json(200, { results });
@@ -153,11 +157,47 @@ function memoryOpenMrs(
       return json(201, { identifier: "10001H" });
     if (path.startsWith("/ws/rest/v1/patientidentifiertype")) return rows([]);
     if (path.startsWith("/ws/rest/v1/caresetting")) return rows([]);
-    if (path.startsWith("/ws/rest/v1/concept")) {
+    if (path === "/ws/rest/v1/conceptsource")
+      return rows([{ uuid: "source-snomed", name: "SNOMED CT", display: "SNOMED CT" }]);
+    if (path === "/ws/rest/v1/conceptdatatype")
+      return rows([{ uuid: "datatype-na", name: "N/A", display: "N/A" }]);
+    if (path === "/ws/rest/v1/conceptclass")
+      return rows([{ uuid: "class-dx", name: "Diagnosis", display: "Diagnosis" }]);
+    if (path === "/ws/rest/v1/conceptmaptype")
+      return rows([{ uuid: "map-same", name: "SAME-AS", display: "SAME-AS" }]);
+    if (path === "/ws/rest/v1/conceptreferenceterm" && method === "GET") return rows(terms);
+    if (path === "/ws/rest/v1/conceptreferenceterm" && method === "POST") {
+      const parsed = JSON.parse(body) as { code: string };
+      const uuid = `term-${terms.length + 1}`;
+      terms.push({ uuid, code: parsed.code });
+      return json(201, { uuid });
+    }
+    if (path === "/ws/rest/v1/concept" && method === "POST") {
+      const parsed = JSON.parse(body) as {
+        mappings?: { conceptReferenceTerm: string }[];
+      };
+      const uuid = `concept-new-${made.length + 1}`;
+      const termId = parsed.mappings?.[0]?.conceptReferenceTerm;
+      const term = terms.find((t) => t.uuid === termId);
+      made.push({ uuid, ...(term ? { code: term.code } : {}) });
+      return json(201, { uuid });
+    }
+    if (path === "/ws/rest/v1/concept" && method === "GET") {
       const code = u.searchParams.get("code");
       const source = u.searchParams.get("source") ?? "";
+      const created = code ? made.find((c) => c.code === code) : undefined;
+      if (created) return rows([{ uuid: created.uuid, display: "Created" }]);
       if (code === "59621000" && /snomed/i.test(source))
         return rows([{ uuid: "concept-htn", display: "Essential hypertension" }]);
+      const q = (u.searchParams.get("q") ?? "").toLowerCase();
+      if (q && names?.[q])
+        return rows(
+          names[q].map((hit) => ({
+            uuid: hit.uuid,
+            display: hit.display,
+            conceptClass: { display: hit.conceptClass },
+          })),
+        );
       return rows([]);
     }
     if (path.startsWith("/ws/rest/v1/systemsetting"))
@@ -511,5 +551,93 @@ describe("OpenMRS delivery", () => {
       again.outcomes?.filter((o) => o.api === "Condition" && o.result === "skipped-duplicate"),
     ).toHaveLength(2);
     expect(bodies(mock.calls, "/ws/rest/v1/condition")).toHaveLength(2);
+  });
+
+  it("codes a condition from a cleaned name and can mint a concept when asked", async () => {
+    expect(cleanConditionName("Anaemia (finding)")).toBe("Anaemia");
+    expect(cleanConditionName("Viral syndrome (disorder) (CMS/HCC)")).toBe("Viral syndrome");
+    const named = JSON.stringify({
+      resourceType: "Bundle",
+      type: "transaction",
+      timestamp: "2026-03-15T00:00:00Z",
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            name: [{ use: "official", family: "Haley279", given: ["Arline53"] }],
+            gender: "female",
+            birthDate: "1973-02-15",
+          },
+        },
+        {
+          resource: {
+            resourceType: "Condition",
+            code: {
+              text: "Anaemia (finding)",
+              coding: [{ system: "http://snomed.info/sct", code: "271737000" }],
+            },
+          },
+        },
+      ],
+    });
+    const byName = memoryOpenMrs(false, undefined, {
+      anaemia: [
+        { uuid: "drug-anaemia", display: "Anaemia", conceptClass: "Drug" },
+        { uuid: "concept-anaemia", display: "Anaemia (finding)", conceptClass: "Finding" },
+      ],
+    });
+    const namedDelivery = await deliverOpenMrs(target, named, { fetchFn: byName.fetchFn });
+    expect(namedDelivery.error).toBeNull();
+    expect(bodies(byName.calls, "/ws/rest/v1/condition")[0].condition).toEqual({
+      coded: "concept-anaemia",
+    });
+    expect(bodies(byName.calls, "/ws/rest/v1/concept")).toHaveLength(0);
+
+    const minted = JSON.stringify({
+      resourceType: "Bundle",
+      type: "transaction",
+      timestamp: "2026-03-15T00:00:00Z",
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            name: [{ use: "official", family: "Haley279", given: ["Arline53"] }],
+            gender: "female",
+            birthDate: "1973-02-15",
+          },
+        },
+        {
+          resource: {
+            resourceType: "Condition",
+            code: {
+              text: "Rare cough (disorder)",
+              coding: [{ system: "http://snomed.info/sct", code: "49727002" }],
+            },
+          },
+        },
+      ],
+    });
+    const creating = memoryOpenMrs(false);
+    const first = await deliverOpenMrs({ ...target, createConcepts: true }, minted, {
+      fetchFn: creating.fetchFn,
+    });
+    expect(first.outcomes?.find((o) => o.note === "concept created")).toBeTruthy();
+    const concept = bodies(creating.calls, "/ws/rest/v1/concept")[0];
+    expect(concept.names[0]).toMatchObject({ name: "Rare cough", locale: "en" });
+    expect(concept.datatype).toBe("datatype-na");
+    expect(concept.conceptClass).toBe("class-dx");
+    expect(concept.mappings[0].conceptMapType).toBe("map-same");
+    expect(bodies(creating.calls, "/ws/rest/v1/condition")[0].condition.coded).toBe(
+      "concept-new-1",
+    );
+    const hidden = await deliverOpenMrs(target, minted, { fetchFn: memoryOpenMrs(false).fetchFn });
+    expect(
+      hidden.outcomes?.find((o) => o.note === "created (non-coded; hidden in O3 chart)"),
+    ).toBeTruthy();
+    const second = await deliverOpenMrs({ ...target, createConcepts: true }, minted, {
+      fetchFn: creating.fetchFn,
+    });
+    expect(second.outcomes?.find((o) => o.api === "Condition")?.result).toBe("skipped-duplicate");
+    expect(bodies(creating.calls, "/ws/rest/v1/concept")).toHaveLength(1);
   });
 });

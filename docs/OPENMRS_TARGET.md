@@ -49,7 +49,7 @@ moderate `1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, severe `1500AAAAAAAAAAAAAAAAAAA
 | Bundle | OpenMRS | Match on re-send |
 | --- | --- | --- |
 | Patient | idgen `POST .../identifier` with `{}`, then `POST /ws/fhir2/R4/Patient` | `family`, `given`, and `birthdate`. The source MRN is not sent |
-| Condition | `POST /ws/rest/v1/condition` | `condition.coded` is the concept uuid when `GET /ws/rest/v1/concept?source=&code=` finds it. Otherwise `condition.nonCoded` is the source text, which is what the chart displays. Re-send matches `nonCoded` or the coded uuid/display |
+| Condition | `POST /ws/rest/v1/condition` | Coded when a SNOMED/ICD lookup or a cleaned-name search hits a Diagnosis, Finding, or Symptom concept. Otherwise `nonCoded`, which the O3 chart does not show. `TRANSFER_<NAME>_CREATE_CONCEPTS=1` mints a Diagnosis concept instead |
 | AllergyIntolerance | `POST /ws/rest/v1/patient/{uuid}/allergy` | allergen text. FHIR create is not used |
 | Visit + note | `POST /ws/rest/v1/visit`, then `POST /ws/rest/v1/encounter` with a Visit Note | not deduped. One visit per send |
 | MedicationRequest, MedicationStatement | `POST /ws/rest/v1/order` when a drug matches generic plus strength | drug uuid or the same generic and strength |
@@ -73,7 +73,23 @@ the coded reaction are the non-coded "other" concepts, and the text is `nonCoded
 Datetimes are `YYYY-MM-DDTHH:mm:ss.000+0000`.
 
 The job's `delivery.outcomes` has one row per write: `created`, `skipped-duplicate`, `failed` (with HTTP status),
-or `noted, not ordered`. Names and note text are not stored there.
+or `noted, not ordered`. A condition that needed a new concept has note `concept created`. A non-coded condition
+has note `created (non-coded; hidden in O3 chart)`. Names and note text are not stored there.
+
+## OpenMRS 3 chart names
+
+The O3 Conditions widget reads conditions through FHIR2. FHIR2 returns `code: null` for a condition stored as
+`nonCoded`, so the widget shows a blank name even though `GET /ws/rest/v1/condition?v=full` has the right display.
+A condition is visible in that widget only when it points at a concept.
+
+MediSync tries, in order: a SNOMED CT or ICD-10 code lookup, then `GET /ws/rest/v1/concept?q=` on the display
+with Synthea tags such as `(finding)`, `(disorder)`, `(situation)`, and `(CMS/HCC)` removed. A hit is used only
+when its class is Diagnosis, Finding, or Symptom and the name matches after that cleanup.
+
+`TRANSFER_<NAME>_CREATE_CONCEPTS=1` otherwise creates a Diagnosis concept (datatype N/A, SAME-AS to a SNOMED CT
+reference term when the source row has a SNOMED code). The datatype, class, map type, and source uuids are looked
+up by name, with the reference-application ids as fallbacks. The next send finds that concept by the SNOMED code.
+Without the flag the row is stored `nonCoded` and the outcome says it will be hidden in the O3 chart.
 
 ## Not written
 

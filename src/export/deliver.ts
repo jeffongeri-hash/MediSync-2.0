@@ -48,6 +48,8 @@ export type TransferTarget = {
   auth?: TargetAuth | null;
   /** Set only when kind is openemr. */
   site?: OpenEmrSite;
+  /** TRANSFER_<NAME>_CREATE_CONCEPTS=1. OpenMRS only: mint a Diagnosis concept when no dictionary hit. */
+  createConcepts?: boolean;
 };
 
 export class TransferTargetError extends Error {}
@@ -74,7 +76,8 @@ export const targetVar = (
     | "FACILITY_ID"
     | "BILLING_FACILITY"
     | "PROVIDER_ID"
-    | "CATEGORY_ID",
+    | "CATEGORY_ID"
+    | "CREATE_CONCEPTS",
 ) => `TRANSFER_${name.toUpperCase().replace(/-/g, "_")}_${field}`;
 
 const on = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -228,6 +231,9 @@ export function transferTargets(
             ? readOpenMrsAuth(env, name)
             : readAuth(env, name),
       ...(kind === "openemr" ? { site: readOpenEmrSite(env, name) } : {}),
+      ...(kind === "openmrs"
+        ? { createConcepts: on(env[targetVar(name, "CREATE_CONCEPTS")]) }
+        : {}),
     };
   });
 }
@@ -251,6 +257,8 @@ export type DeliveryOutcome = {
   api: string;
   result: "created" | "skipped-duplicate" | "failed" | "noted, not ordered" | "skipped-inactive";
   httpStatus: number | null;
+  /** Fixed phrase. Never a condition name or other record text. */
+  note?: "concept created" | "created (non-coded; hidden in O3 chart)";
 };
 
 /** What the target answered. Ids, counts, and status codes only. */

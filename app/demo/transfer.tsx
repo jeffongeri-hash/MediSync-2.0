@@ -50,9 +50,13 @@ function outcomeSummary(d: Delivery): string | null {
     .join("; ");
   const noted = count("noted, not ordered");
   const inactive = count("skipped-inactive");
+  const concepts = rows.filter((o) => o.note === "concept created").length;
+  const hidden = rows.filter((o) => o.note === "created (non-coded; hidden in O3 chart)").length;
   return `${count("created")} written, ${count("skipped-duplicate")} already present${
     noted ? `, ${noted} noted but not ordered` : ""
-  }${inactive ? `, ${inactive} inactive` : ""}, ${count("failed")} failed${failed ? ` (${failed})` : ""}.`;
+  }${inactive ? `, ${inactive} inactive` : ""}${concepts ? `, ${concepts} concepts created` : ""}${
+    hidden ? `, ${hidden} non-coded and hidden in the OpenMRS chart` : ""
+  }, ${count("failed")} failed${failed ? ` (${failed})` : ""}.`;
 }
 const uuid = (v: string | undefined) => (z.uuid().safeParse(v).success ? v! : null);
 
