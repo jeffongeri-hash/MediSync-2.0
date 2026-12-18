@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/db";
 import { transferTargets, TransferTargetError, type Delivery } from "@/export/deliver";
+import { FlowArrow } from "../brand";
 import { approveAndSend, startDryRun } from "./actions";
 
 type TypeRow = {
@@ -37,6 +38,11 @@ const JOB = {
 } as const;
 
 const pct = (n: number | null) => (n === null ? "–" : `${(n * 100).toFixed(1)}%`);
+function completenessBadge(n: number): string {
+  if (n >= 0.995) return "badge badge-full";
+  if (n >= 0.9) return "badge badge-high";
+  return "badge badge-low";
+}
 function outcomeSummary(d: Delivery): string | null {
   const rows = d.outcomes ?? [];
   if (!rows.length) return null;
@@ -92,6 +98,9 @@ export async function TransferSection({
   const targetLabel = (name: string | null) =>
     targets.find((t) => t.name === name)?.label ?? name ?? "the receiving EHR";
 
+  const reviewed = Boolean(dry && dry.status === "SUCCEEDED" && dry.dryRun);
+  const sentOk = Boolean(delivered?.deliveredAt && delivery);
+
   return (
     <section aria-labelledby="transfer-h" id="transfer">
       <h2 id="transfer-h">Transfer between EHRs</h2>
@@ -101,6 +110,11 @@ export async function TransferSection({
         kept, changed or lost. A provider then approves it, and MediSync sends exactly the approved
         bundle to the receiving EHR.
       </p>
+      <ol className="steps" aria-label="Transfer steps">
+        <li className={reviewed ? "step" : "step step-on"}>1. Dry run</li>
+        <li className={reviewed && !sentOk ? "step step-on" : "step"}>2. Review the diff</li>
+        <li className={sentOk ? "step step-on" : "step"}>3. Approve and send</li>
+      </ol>
       {configError ? <p className="notice">{configError}</p> : null}
       {query.transferError ? (
         <p className="notice" role="alert">
@@ -108,35 +122,58 @@ export async function TransferSection({
         </p>
       ) : null}
 
-      <form action={startDryRun} className="pick">
-        <label htmlFor="transfer-patient">Patient</label>
-        <select
-          id="transfer-patient"
-          name="patientId"
-          defaultValue={dry?.patientId ?? patients[0]?.id}
-        >
-          {patients.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.displayName ?? p.id}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="transfer-target">Receiving EHR</label>
-        <select id="transfer-target" name="target" defaultValue="">
-          <option value="">US Core (no target profile)</option>
-          {targets.map((t) => (
-            <option key={t.name} value={t.name}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-        <button className="button-quiet" type="submit">
+      <form action={startDryRun} className="flow-form">
+        <div className="flow-card">
+          <p className="eyebrow">Source EHR</p>
+          <label htmlFor="transfer-patient">Patient</label>
+          <select
+            id="transfer-patient"
+            name="patientId"
+            defaultValue={dry?.patientId ?? patients[0]?.id}
+          >
+            {patients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.displayName ?? p.id}
+              </option>
+            ))}
+          </select>
+          <p className="fine">
+            {dry
+              ? `Last dry run from ${dry.patient.sourceSystem}`
+              : "Synthetic chart, FHIR and C-CDA"}
+          </p>
+        </div>
+        <FlowArrow />
+        <div className="flow-card flow-card-accent">
+          <p className="eyebrow">Translation layer</p>
+          <p className="flow-title">MediSync</p>
+          <ul className="flow-list">
+            <li>Map codes and fields</li>
+            <li>Normalize units and terms</li>
+            <li>Build a US Core 6.1.0 bundle</li>
+          </ul>
+        </div>
+        <FlowArrow />
+        <div className="flow-card">
+          <p className="eyebrow">Destination EHR</p>
+          <label htmlFor="transfer-target">Receiving EHR</label>
+          <select id="transfer-target" name="target" defaultValue="">
+            <option value="">US Core (no target profile)</option>
+            {targets.map((t) => (
+              <option key={t.name} value={t.name}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <p className="fine">{dry ? dry.targetProfile : "US Core 6.1.0 bundle"}</p>
+        </div>
+        <button className="button" type="submit">
           1. Run dry run
         </button>
       </form>
 
       {dry ? (
-        <>
+        <div className="dry-run">
           <h3>
             Dry run for {dry.patient.displayName ?? "patient"}: {dry.patient.sourceSystem} →{" "}
             {dry.targetProfile}
@@ -147,19 +184,19 @@ export async function TransferSection({
             </p>
           ) : null}
           <ol className="stats">
-            <li className="stat stat-done">
+            <li className="stat stat-metric">
               <span className="stat-value">{pct(dry.completeness)}</span>
               <span className="stat-label">Completeness</span>
               <span className="stat-note">source elements kept or changed</span>
             </li>
-            <li className="stat stat-done">
+            <li className="stat stat-metric">
               <span className="stat-value">{dry.resourcesExported ?? "–"}</span>
               <span className="stat-label">Resources to send</span>
               <span className="stat-note">
                 of {dry.resourcesSelected ?? "–"} selected, each with a Provenance
               </span>
             </li>
-            <li className={`stat ${dry.resourcesExcluded ? "stat-next" : "stat-done"}`}>
+            <li className={`stat ${dry.resourcesExcluded ? "stat-warn" : "stat-ok"}`}>
               <span className="stat-value">{dry.resourcesExcluded ?? "–"}</span>
               <span className="stat-label">Excluded</span>
               <span className="stat-note">fail a US Core mandatory element</span>
@@ -167,7 +204,7 @@ export async function TransferSection({
           </ol>
           <div className="table-scroll">
             <table className="ledger">
-              <caption className="fine">Element-level diff by resource type</caption>
+              <caption className="table-caption">Element-level diff by resource type</caption>
               <thead>
                 <tr>
                   <th scope="col">Type</th>
@@ -201,9 +238,13 @@ export async function TransferSection({
                       {t.exported}/{t.selected}
                     </td>
                     <td className="num">{t.kept}</td>
-                    <td className="num">{t.changed}</td>
-                    <td className={`num${t.lost ? "" : " zero"}`}>{t.lost}</td>
-                    <td className="num">{pct(t.completeness)}</td>
+                    <td className={`num${t.changed ? " changed" : ""}`}>{t.changed}</td>
+                    <td className={`num${t.lost ? " lost" : " zero"}`}>{t.lost}</td>
+                    <td className="num">
+                      <span className={completenessBadge(t.completeness)}>
+                        {pct(t.completeness)}
+                      </span>
+                    </td>
                     {delivery?.created ? (
                       <td className="num">{delivery.created[t.type] ?? 0}</td>
                     ) : null}
@@ -212,8 +253,11 @@ export async function TransferSection({
               </tbody>
             </table>
           </div>
-          <details>
-            <summary>Full fidelity report</summary>
+          <details className="report">
+            <summary>
+              <span className="name">Full fidelity report</span>
+              <span className="subtle">Kept, changed, and lost elements</span>
+            </summary>
             <pre className="raw">{dry.report}</pre>
           </details>
 
@@ -239,23 +283,27 @@ export async function TransferSection({
               ) : null}
             </div>
           ) : dry.status === "SUCCEEDED" && dry.dryRun && targets.length ? (
-            <form action={approveAndSend} className="pick">
+            <form action={approveAndSend} className="approve-bar">
               <input type="hidden" name="jobId" value={dry.id} />
-              <label>
-                <input type="checkbox" name="reviewed" value="yes" required /> I read the fidelity
-                report and approve this transfer
+              <label className="approve-check">
+                <input type="checkbox" name="reviewed" value="yes" required />
+                <span>I read the fidelity report and approve this transfer</span>
               </label>
-              <label htmlFor="transfer-target">to</label>
-              <select id="transfer-target" name="target">
-                {targets.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-              <button className="button-quiet" type="submit">
-                2. Approve and send
-              </button>
+              <div className="approve-actions">
+                <label className="field-label" htmlFor="send-target">
+                  Send to
+                </label>
+                <select id="send-target" name="target">
+                  {targets.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+                <button className="button" type="submit">
+                  2. Approve and send
+                </button>
+              </div>
             </form>
           ) : !targets.length && !configError ? (
             <p className="fine">
@@ -264,7 +312,7 @@ export async function TransferSection({
               OpenEMR and OpenMRS setup is in docs/OPENEMR_TARGET.md and docs/OPENMRS_TARGET.md.
             </p>
           ) : null}
-        </>
+        </div>
       ) : null}
     </section>
   );

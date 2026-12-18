@@ -327,10 +327,17 @@ export default async function ReconcilePage({
           {session
             ? "The current chart is what the EHR returned at launch. Incoming is the synthetic outside C-CDA picked on the launch page."
             : "The current chart is this patient\u2019s FHIR bundle as it stood on the cutoff date. Incoming is the C-CDA from the outside organization."}{" "}
-          Accept takes the incoming version, reject keeps the chart, and edit saves a provider-authored
-          copy. Commit sends accepted lines to the EHR when this launch can write them. Otherwise they
-          stay in the export package. Decisions are recorded and audited.
+          Accept takes the incoming version, reject keeps the chart, and edit saves a
+          provider-authored copy. Commit sends accepted lines to the EHR when this launch can write
+          them. Otherwise they stay in the export package. Decisions are recorded and audited.
         </p>
+        <ol className="steps" aria-label="Reconciliation steps">
+          <li className={run ? "step" : "step step-on"}>1. Read the summary</li>
+          <li className={run && !sent ? "step step-on" : "step"}>
+            2. Accept, reject, or edit each line
+          </li>
+          <li className={sent ? "step step-on" : "step"}>3. Commit accepted lines</li>
+        </ol>
         {run ? (
           <p className="fine">
             Cutoff {day(run.cutoff.toISOString())} · run {when(run.createdAt)} by {run.requestedBy}{" "}
@@ -365,7 +372,9 @@ export default async function ReconcilePage({
               canDecide={canDecide}
             />
           ))}
-          {session && canDecide ? <WriteBack session={session} runId={run.id} patientId={patientId} /> : null}
+          {session && canDecide ? (
+            <WriteBack session={session} runId={run.id} patientId={patientId} />
+          ) : null}
         </>
       ) : (
         <p>No reconciliation has been run for this patient yet.</p>

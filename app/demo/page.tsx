@@ -83,6 +83,12 @@ export default async function DemoPage({
         <p className="fine">Rendered {dateTime(now)} from the MediSync database.</p>
       </header>
 
+      <TransferSection
+        db={getDb()}
+        patients={data.patients.map((p) => ({ id: p.id, displayName: p.displayName }))}
+        query={query}
+      />
+
       <section aria-labelledby="tables-h">
         <h2 id="tables-h">Pipeline tables</h2>
         <ol className="stats">
@@ -95,12 +101,6 @@ export default async function DemoPage({
           ))}
         </ol>
       </section>
-
-      <TransferSection
-        db={getDb()}
-        patients={data.patients.map((p) => ({ id: p.id, displayName: p.displayName }))}
-        query={query}
-      />
 
       <section aria-labelledby="patients-h">
         <h2 id="patients-h">Patients and what their FHIR bundles hold</h2>
