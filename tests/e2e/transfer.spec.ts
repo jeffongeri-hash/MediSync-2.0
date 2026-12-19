@@ -37,13 +37,18 @@ test("on /demo a provider dry-runs a transfer, approves it, and EHR B receives t
   await section.getByRole("button", { name: "1. Run dry run" }).click();
 
   await expect(section.getByRole("heading", { name: /^Dry run for Gonzalo160/ })).toBeVisible();
+  await expect(section.getByTestId("transfer-progress")).toBeVisible();
+  await expect(section.getByRole("progressbar", { name: "Condition completeness" })).toBeVisible();
+  // The element-level table is collapsed by default.
+  await expect(section.getByRole("columnheader", { name: "Completeness" })).toBeHidden();
+  await section.getByText("Inspect technical element-level table").click();
   await expect(section.getByRole("columnheader", { name: "Completeness" })).toBeVisible();
   await expect(section.getByRole("rowheader", { name: "Condition" })).toBeVisible();
 
   // Sending needs the provider's confirmation that they read the report.
   const send = section.getByRole("button", { name: "2. Approve and send" });
   await section.getByLabel(/I read the fidelity report/).check();
-  await section.getByLabel("to").selectOption("ehrb");
+  await section.getByLabel("Send to").selectOption("ehrb");
   await send.click();
 
   const status = section.getByRole("status");
@@ -53,6 +58,7 @@ test("on /demo a provider dry-runs a transfer, approves it, and EHR B receives t
   await expect(
     section.getByRole("columnheader", { name: "Created in EHR B (mock)" }),
   ).toBeVisible();
+  await expect(section.locator(".tp-headline")).toContainText("delivered to EHR B (mock)");
   await expect(send).toHaveCount(0);
 });
 
