@@ -4,6 +4,9 @@ import { getDb } from "@/db";
 import { getDemoData } from "@/demo/data";
 import { PHASE1_COLUMNS, ageOn, formatBytes, phase1Counts, shortHash } from "@/demo/format";
 import { demoMode } from "@/security/roles";
+import { resolveClinicalAiProvider } from "@/lib/clinical-ai";
+import { loadDemoClinicalContexts } from "@/lib/clinical-chart";
+import { ClinicalWorkspace } from "./clinical-workspace";
 import { TransferSection } from "./transfer";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +32,12 @@ export default async function DemoPage({
 }) {
   if (!demoMode()) notFound();
   const query = await searchParams;
-  const data = await getDemoData(getDb(), "demo:viewer");
+  const db = getDb();
+  const [data, clinicalContexts] = await Promise.all([
+    getDemoData(db, "demo:viewer"),
+    loadDemoClinicalContexts(db),
+  ]);
+  const aiProvider = resolveClinicalAiProvider();
   const now = new Date();
   const { counts } = data;
 
@@ -82,6 +90,11 @@ export default async function DemoPage({
         </p>
         <p className="fine">Rendered {dateTime(now)} from the MediSync database.</p>
       </header>
+
+      <ClinicalWorkspace
+        patients={clinicalContexts}
+        initialProviderLabel={aiProvider.label}
+      />
 
       <TransferSection
         db={getDb()}
