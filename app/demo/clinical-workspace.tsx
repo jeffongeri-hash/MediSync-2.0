@@ -8,6 +8,8 @@ import type {
   OcrDocument,
   PatientClinicalContext,
 } from "@/lib/clinical-chart";
+import type { ClinicalSnapshot, SnapshotEvidence } from "@/lib/clinical-snapshot";
+import { ChestPainSnapshotPanel } from "./chest-pain-snapshot";
 import { detectClinicalConflicts, type ClinicalConflict } from "@/lib/clinical-conflicts";
 import "./clinical-sidebar.css";
 
@@ -47,15 +49,23 @@ const QUICK_CHIPS: { label: string; action: QuickAction; prompt: string; alert?:
 export function ClinicalWorkspace({
   patients,
   initialProviderLabel,
+  chestPainSnapshot,
 }: {
   patients: PatientClinicalContext[];
   initialProviderLabel: string;
+  chestPainSnapshot?: ClinicalSnapshot;
 }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string>(
     patients[0]?.patientId ?? "",
   );
   const [ocrByPatient, setOcrByPatient] = useState<Record<string, OcrDocument>>({});
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [complaintView, setComplaintView] = useState<"transfer" | "chest-pain">(
+    chestPainSnapshot ? "chest-pain" : "transfer",
+  );
+  const [snapshotVerifyId, setSnapshotVerifyId] = useState<string | null>(null);
+  const snapshotProvRef = useRef<HTMLDivElement | null>(null);
+  const chestPainActive = Boolean(chestPainSnapshot) && complaintView === "chest-pain";
   const [activeTab, setActiveTab] = useState<SidebarTab>("chat");
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -113,6 +123,21 @@ export function ClinicalWorkspace({
   }, [activeContext]);
 
   const activeProvenanceItem = activeItemId ? (allItemsMap.get(activeItemId) ?? null) : null;
+  const snapshotEvidenceMap = useMemo(() => {
+    const map = new Map<string, SnapshotEvidence>();
+    for (const e of chestPainSnapshot?.evidence ?? []) map.set(e.id, e);
+    return map;
+  }, [chestPainSnapshot]);
+  const activeSnapshotEvidence = snapshotVerifyId
+    ? (snapshotEvidenceMap.get(snapshotVerifyId) ?? null)
+    : null;
+
+  function verifySnapshotSource(id: string) {
+    setSnapshotVerifyId(id);
+    setTimeout(() => {
+      snapshotProvRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 30);
+  }
 
   if (!activeContext) return null;
 
@@ -135,6 +160,10 @@ export function ClinicalWorkspace({
   }
 
   function openProvenance(itemId: string) {
+    if (itemId.startsWith("snap-")) {
+      verifySnapshotSource(itemId);
+      return;
+    }
     setActiveItemId(itemId);
     setTimeout(() => {
       provenanceRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -194,7 +223,11 @@ export function ClinicalWorkspace({
     }
   }
 
-  async function sendQuestion(question: string, action: QuickAction = "free_text") {
+  async function sendQuestion(
+    question: string,
+    action: QuickAction = "free_text",
+    snapshot?: "chest-pain",
+  ) {
     if (!activeContext || !question.trim() || chatBusy) return;
     if (action === "transfer_note") {
       handleDraftNote("transfer");
@@ -218,6 +251,7 @@ export function ClinicalWorkspace({
           question: question.trim(),
           action,
           context: activeContext,
+          ...(snapshot ? { snapshot } : {}),
         }),
       });
       const data = (await res.json()) as {
@@ -352,6 +386,86 @@ export function ClinicalWorkspace({
             </button>
           </div>
         </div>
+
+        {chestPainSnapshot && (
+          <div className="cw-complaint-bar" role="group" aria-label="Chief complaint view">
+            <span className="cw-complaint-label">Chief complaint:</span>
+            <button
+              type="button"
+              className={`cw-complaint-btn ${complaintView === "transfer" ? "active" : ""}`}
+              aria-pressed={complaintView === "transfer"}
+              onClick={() => setComplaintView("transfer")}
+              data-testid="complaint-transfer"
+            >
+              Transfer Chart Review
+            </button>
+            <button
+              type="button"
+              className={`cw-complaint-btn ${complaintView === "chest-pain" ? "active" : ""}`}
+              aria-pressed={complaintView === "chest-pain"}
+              onClick={() => setComplaintView("chest-pain")}
+              data-testid="complaint-chest-pain"
+            >
+              Chest Pain (ED Workup)
+            </button>
+          </div>
+        )}
+
+        {chestPainActive && chestPainSnapshot && (
+          <ChestPainSnapshotPanel
+            snapshot={chestPainSnapshot}
+            activeId={snapshotVerifyId}
+            onVerify={verifySnapshotSource}
+          />
+        )}
+
+        {activeSnapshotEvidence && (
+          <div
+            ref={snapshotProvRef}
+            className="cw-provenance"
+            data-testid="snapshot-provenance-viewer"
+          >
+            <div className="cw-prov-head">
+              <div>
+                <div className="cw-prov-title">
+                  Source Provenance Verified · {activeSnapshotEvidence.citationLabel}
+                </div>
+                <div className="cw-prov-meta">
+                  {activeSnapshotEvidence.provenance.kind === "ocr"
+                    ? `${activeSnapshotEvidence.provenance.sourceEhr} · ${activeSnapshotEvidence.provenance.filename} · Page ${activeSnapshotEvidence.provenance.page}, Line ${activeSnapshotEvidence.provenance.lineStart} (§${activeSnapshotEvidence.provenance.section})`
+                    : `${activeSnapshotEvidence.provenance.sourceEhr} · FHIR R4 ${activeSnapshotEvidence.provenance.resourceType}/${activeSnapshotEvidence.provenance.fhirId} · ${activeSnapshotEvidence.provenance.sourcePath}`}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ev-icon-btn"
+                onClick={() => setSnapshotVerifyId(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="cw-prov-body">
+              {activeSnapshotEvidence.provenance.kind === "ocr" ? (
+                <div>
+                  {activeSnapshotEvidence.provenance.pageLines.map((line, i) => {
+                    const prov = activeSnapshotEvidence.provenance;
+                    const lineNo = i + 1;
+                    const isHit =
+                      prov.kind === "ocr" && lineNo >= prov.lineStart && lineNo <= prov.lineEnd;
+                    return (
+                      <div key={lineNo} className={`cw-ocr-line ${isHit ? "highlighted" : ""}`}>
+                        <span className="cw-ocr-lineno">{lineNo}</span>
+                        <span>{line || " "}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <pre className="cw-fhir-pre">{activeSnapshotEvidence.provenance.snippet}</pre>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="cw-grid">
           {/* OCR / Scanned PDF & Fax Drop-Zone */}
@@ -584,15 +698,30 @@ export function ClinicalWorkspace({
 
           <div className="ev-patient-strip">
             <div className="ev-patient-row">
-              <span className="ev-patient-name">{activeContext.displayName}</span>
+              <span className="ev-patient-name">
+                {chestPainActive && chestPainSnapshot
+                  ? chestPainSnapshot.patient.name
+                  : activeContext.displayName}
+              </span>
               <span className="ev-route-pill">
                 FHIR → {activeContext.targetLabel}
               </span>
             </div>
             <div className="ev-patient-meta">
-              MRN {activeContext.mrn} · DOB {activeContext.birthDate ?? "—"} ·{" "}
-              {activeContext.gender ?? "—"} · {activeContext.items.length} FHIR
-              {ocrDoc ? ` + ${ocrDoc.extractedItems.length} OCR` : ""}
+              {chestPainActive && chestPainSnapshot ? (
+                <>
+                  {chestPainSnapshot.patient.age}
+                  {chestPainSnapshot.patient.sex} · MRN {chestPainSnapshot.patient.mrn} ·{" "}
+                  {chestPainSnapshot.patient.presentation} ·{" "}
+                  {chestPainSnapshot.sources.map((x) => x.sourceEhr).join(" + ")}
+                </>
+              ) : (
+                <>
+                  MRN {activeContext.mrn} · DOB {activeContext.birthDate ?? "—"} ·{" "}
+                  {activeContext.gender ?? "—"} · {activeContext.items.length} FHIR
+                  {ocrDoc ? ` + ${ocrDoc.extractedItems.length} OCR` : ""}
+                </>
+              )}
             </div>
           </div>
 
@@ -640,13 +769,32 @@ export function ClinicalWorkspace({
           </div>
 
           <div className="ev-chips" aria-label="Quick clinical summary chips">
+            {chestPainActive && (
+              <button
+                type="button"
+                disabled={chatBusy}
+                className="ev-chip cps-chip"
+                data-testid="chip-chest-pain-workup"
+                onClick={() =>
+                  void sendQuestion(
+                    "Chest Pain Workup: summarize troponin, NT-proBNP, echo, cath, surgeries, and blood thinners",
+                    "chest_pain_workup",
+                    "chest-pain",
+                  )
+                }
+              >
+                Chest Pain Workup
+              </button>
+            )}
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip.action}
                 type="button"
                 disabled={chatBusy}
                 className={`ev-chip ${chip.alert && criticalCount > 0 ? "alert-chip" : ""}`}
-                onClick={() => void sendQuestion(chip.prompt, chip.action)}
+                onClick={() =>
+                  void sendQuestion(chip.prompt, chip.action, chestPainActive ? "chest-pain" : undefined)
+                }
               >
                 {chip.label}
               </button>
@@ -673,7 +821,7 @@ export function ClinicalWorkspace({
                                   <button
                                     key={c.itemId}
                                     type="button"
-                                    className={`cw-cite-pill ${c.itemId.startsWith("ocr-") ? "ocr-pill" : ""} ${activeItemId === c.itemId ? "active" : ""}`}
+                                    className={`cw-cite-pill ${c.itemId.startsWith("ocr-") || c.itemId.startsWith("snap-ocr-") ? "ocr-pill" : ""} ${(activeItemId === c.itemId || snapshotVerifyId === c.itemId) ? "active" : ""}`}
                                     onClick={() => openProvenance(c.itemId)}
                                   >
                                     [{c.label}]
@@ -822,7 +970,7 @@ export function ClinicalWorkspace({
             className="ev-composer"
             onSubmit={(e) => {
               e.preventDefault();
-              void sendQuestion(inputText, "free_text");
+              void sendQuestion(inputText, "free_text", chestPainActive ? "chest-pain" : undefined);
             }}
           >
             <div className="ev-input-row">

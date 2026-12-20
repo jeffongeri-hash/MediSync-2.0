@@ -79,9 +79,10 @@ const contextSchema = z.object({
 const bodySchema = z.object({
   question: z.string().min(1).max(1200),
   action: z
-    .enum(["problems", "meds", "allergies", "labs", "scanned_docs", "conflicts", "transfer_note", "free_text"])
+    .enum(["problems", "meds", "allergies", "labs", "scanned_docs", "conflicts", "transfer_note", "chest_pain_workup", "free_text"])
     .optional(),
   context: contextSchema,
+  snapshot: z.enum(["chest-pain"]).optional(),
 });
 
 export const POST = guarded("POST /api/sidebar-chat", async (request: NextRequest) => {
@@ -109,6 +110,7 @@ export const POST = guarded("POST /api/sidebar-chat", async (request: NextReques
     context,
     conflicts,
     action: parsed.data.action as QuickAction | undefined,
+    snapshot: parsed.data.snapshot,
   });
 
   return Response.json({ ...result, conflicts }, { status: 200 });

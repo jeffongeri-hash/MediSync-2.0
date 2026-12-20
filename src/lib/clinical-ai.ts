@@ -5,6 +5,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ClinicalSourceItem, PatientClinicalContext } from "./clinical-chart";
 import type { ClinicalConflict } from "./clinical-conflicts";
+import {
+  answerChestPainSnapshotQuestion,
+  buildSyntheticChestPainSnapshot,
+} from "./clinical-snapshot";
 
 export type ProviderKind = "openai-compatible" | "anthropic" | "local-grounded";
 
@@ -41,6 +45,7 @@ export type QuickAction =
   | "scanned_docs"
   | "conflicts"
   | "transfer_note"
+  | "chest_pain_workup"
   | "free_text";
 
 const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
@@ -455,6 +460,8 @@ export async function runClinicalSidebarChat(params: {
   context: PatientClinicalContext;
   conflicts: readonly ClinicalConflict[];
   action?: QuickAction;
+  /** When "chest-pain", answer from the cross-EHR Chest Pain snapshot with snapshot citations. */
+  snapshot?: "chest-pain";
   env?: Record<string, string | undefined>;
   forceDeterministic?: boolean;
 }): Promise<ClinicalChatResponse> {
@@ -469,6 +476,21 @@ export async function runClinicalSidebarChat(params: {
 
   const allItems = collectAllItems(params.context);
   const generatedAt = new Date().toISOString();
+
+  if (params.snapshot === "chest-pain" || params.action === "chest_pain_workup") {
+    // Grounded deterministically in the cross-EHR snapshot so every citation resolves to a
+    // verifiable FHIR R4 resource or OCR line, independent of the configured LLM.
+    const snap = answerChestPainSnapshotQuestion(params.question, buildSyntheticChestPainSnapshot());
+    return {
+      ...snap,
+      provider: {
+        kind: "local-grounded",
+        label: "Cross-EHR Snapshot · Grounded",
+        model: "deterministic-fhir-ocr-snapshot-v1",
+      },
+      generatedAt,
+    };
+  }
 
   if (provider.kind === "openai-compatible" && provider.baseUrl) {
     try {
