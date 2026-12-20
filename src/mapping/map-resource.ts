@@ -51,6 +51,7 @@ export const TARGET_SYSTEMS: Record<Exclude<CanonicalType, "Patient">, string[]>
   Procedure: [SYSTEM.SNOMED],
   Encounter: [SYSTEM.SNOMED],
   DocumentReference: [SYSTEM.LOINC],
+  DiagnosticReport: [SYSTEM.LOINC],
 };
 
 const NAMES: Record<string, string> = {
@@ -77,6 +78,7 @@ const PRIMARY_PATH: Record<Exclude<CanonicalType, "Patient">, string> = {
   Procedure: "code",
   Encounter: "type[0]",
   DocumentReference: "type",
+  DiagnosticReport: "code",
 };
 
 function primaryConcept(r: Json, type: Exclude<CanonicalType, "Patient">): Concept | undefined {
@@ -129,6 +131,8 @@ export function clinicalDate(r: Json): string | null {
       return toInstant(p("period"));
     case "DocumentReference":
       return toInstant(firstString(r.date));
+    case "DiagnosticReport":
+      return toInstant(firstString(r.effectiveDateTime, p("effectivePeriod"), r.issued));
     default:
       return null;
   }

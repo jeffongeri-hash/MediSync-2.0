@@ -7,7 +7,10 @@ import { MAPPING_VERSION } from "@/mapping/map-resource";
 import { replaceIssues } from "@/mapping/run";
 import { renderFidelityReport, summarize, type OpenIssueCount } from "@/export/report";
 import { planTransfer, type ExportRow } from "@/export/transfer";
-import { TARGET_PROFILE } from "@/export/us-core";
+import { transferTargets, TransferTargetError } from "@/export/deliver";
+import { profileLabel } from "@/export/profiles";
+import { attachmentAad, openText } from "@/security/crypt";
+import { bundleAad, sealText } from "@/security/crypt";
 
 const SOURCE_SELECT = { select: { format: true, sourceSystem: true, sha256: true } } as const;
 
@@ -114,6 +117,10 @@ export const JOB_VIEW = {
   bundleBytes: true,
   error: true,
   report: true,
+  approvedJobId: true,
+  target: true,
+  deliveredAt: true,
+  delivery: true,
   patient: { select: { sourceSystem: true, sourcePatientId: true } },
 } as const;
 
@@ -128,8 +135,24 @@ export async function runTransfer(
     dryRun = false,
     actor,
     exportedAt = new Date(),
-  }: { patientId: string; dryRun?: boolean; actor: string; exportedAt?: Date },
+    target,
+    targets,
+  }: {
+    patientId: string;
+    dryRun?: boolean;
+    actor: string;
+    exportedAt?: Date;
+    /** TRANSFER_TARGETS name. Its PROFILE picks epic, oracle, or us-core. */
+    target?: string;
+    targets?: ReturnType<typeof transferTargets>;
+  },
 ): Promise<TransferRunResult> {
+  const output = target
+    ? (targets ?? transferTargets()).find((t) => t.name === target)
+    : undefined;
+  if (target && !output) throw new TransferTargetError(`unknown transfer target ${target}`);
+  const profile = output?.profile ?? "us-core";
+  const targetProfile = profileLabel(profile);
   const patient = await db.patient.findUnique({
     where: { id: patientId },
     select: { id: true, sourceSystem: true, sourcePatientId: true },
@@ -140,7 +163,7 @@ export async function runTransfer(
     data: {
       patientId,
       dryRun,
-      targetProfile: TARGET_PROFILE,
+      targetProfile,
       requestedBy: actor,
       status: "RUNNING",
       startedAt: new Date(),
@@ -173,7 +196,7 @@ export async function runTransfer(
       details: {
         dryRun,
         status: result.status,
-        targetProfile: TARGET_PROFILE,
+        targetProfile,
         selected: result.resourcesSelected,
         exported: result.resourcesExported,
         excluded: result.resourcesExcluded,
@@ -184,11 +207,19 @@ export async function runTransfer(
 
   try {
     const { rows, stale } = await loadExportRows(db, patientId);
+    const stored = await db.attachment.findMany({
+      where: { patientId },
+      select: { sha256: true, bytes: true },
+    });
+    const attachments = new Map<string, Buffer>();
+    for (const row of stored) {
+      attachments.set(row.sha256, Buffer.from(openText(row.bytes, attachmentAad(row.sha256)), "base64"));
+    }
     if (stale)
       throw new Error(
         `${stale} canonical rows are not mapped at ${MAPPING_VERSION}; run pnpm map first`,
       );
-    const plan = planTransfer(rows, at);
+    const plan = planTransfer(rows, at, { profile, attachments });
     const grouped = await db.mappingIssue.groupBy({
       by: ["stage", "severity", "code"],
       where: { patientId, status: "OPEN", stage: { not: "EXPORT" } },
@@ -239,7 +270,10 @@ export async function runTransfer(
               blockers: plan.blockers.length,
             },
             report: result.report,
-            bundle: result.bundleText,
+            bundle:
+              result.bundleText && result.bundleSha256
+                ? sealText(result.bundleText, bundleAad(result.bundleSha256))
+                : null,
             bundleSha256: result.bundleSha256,
             bundleBytes: result.bundleText ? Buffer.byteLength(result.bundleText) : null,
             error: result.error,

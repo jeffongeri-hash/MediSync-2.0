@@ -25,7 +25,13 @@ export const codeableConcept = z.looseObject({ coding: z.array(coding).optional(
 export const reference = z.looseObject({ reference: z.string().optional(), display: z.string().optional() });
 const period = z.looseObject({ start: fhirDateTime.optional(), end: fhirDateTime.optional() });
 const quantity = z.looseObject({ value: z.number().optional(), unit: z.string().optional(), system: uri.optional(), code: code.optional() });
-const attachment = z.looseObject({ contentType: code.optional(), data: z.string().optional(), url: z.string().optional() });
+const attachment = z.looseObject({
+  contentType: code.optional(),
+  data: z.string().optional(),
+  url: z.string().optional(),
+  title: z.string().optional(),
+  creation: fhirDateTime.optional(),
+});
 
 /** At most one `prefix[x]` choice element (e.g. valueQuantity vs valueString); exactly one when required. */
 function choice(prefix: string, required = false) {
@@ -171,10 +177,45 @@ const documentReference = z.looseObject({
   ...base("DocumentReference"),
   status: z.enum(["current", "superseded", "entered-in-error"]),
   type: codeableConcept.optional(),
+  category: z.array(codeableConcept).optional(),
   subject: reference.optional(),
   date: instant.optional(),
+  author: z.array(reference).optional(),
   content: z.array(z.looseObject({ attachment })).min(1),
+  context: z
+    .looseObject({
+      encounter: z.array(reference).optional(),
+      period: period.optional(),
+    })
+    .optional(),
 });
+
+const diagnosticReport = z
+  .looseObject({
+    ...base("DiagnosticReport"),
+    status: z.enum([
+      "registered",
+      "partial",
+      "preliminary",
+      "final",
+      "amended",
+      "corrected",
+      "appended",
+      "cancelled",
+      "entered-in-error",
+      "unknown",
+    ]),
+    category: z.array(codeableConcept).optional(),
+    code: codeableConcept.optional(),
+    subject: reference.optional(),
+    encounter: reference.optional(),
+    effectiveDateTime: fhirDateTime.optional(),
+    effectivePeriod: period.optional(),
+    issued: instant.optional(),
+    presentedForm: z.array(attachment).optional(),
+    result: z.array(reference).optional(),
+  })
+  .superRefine(choice("effective"));
 
 /** The canonical resource scope (BUILD_PLAN Phase 1, plus Medication in Phase 2). Everything else is kept raw and reported. */
 export const canonicalSchemas = {
@@ -189,6 +230,7 @@ export const canonicalSchemas = {
   Procedure: procedure,
   Encounter: encounter,
   DocumentReference: documentReference,
+  DiagnosticReport: diagnosticReport,
 } as const;
 
 export type CanonicalType = keyof typeof canonicalSchemas;
@@ -210,6 +252,7 @@ export const PATIENT_FIELD: Record<Exclude<CanonicalType, "Patient" | "Medicatio
   Procedure: "subject",
   Encounter: "subject",
   DocumentReference: "subject",
+  DiagnosticReport: "subject",
 };
 
 /** The element holding each type's primary clinical code; a missing or text-only code goes to review. */
@@ -223,4 +266,5 @@ export const PRIMARY_CODE: Partial<Record<CanonicalType, string>> = {
   Immunization: "vaccineCode",
   Procedure: "code",
   DocumentReference: "type",
+  DiagnosticReport: "code",
 };

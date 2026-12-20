@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { templateResponder, type Responder } from "@/ai/responders";
+import { setLogSink } from "@/log";
 import { SYSTEM } from "@/mapping/systems";
-import { buildReconciliation, distinctFlags, type Reconciliation } from "@/reconcile/build";
+import { buildReconciliation, clinicianLabel, distinctFlags, type Reconciliation } from "@/reconcile/build";
 import { allergenProfile, drugProfile } from "@/reconcile/drugs";
 import { currentAsOf, defaultCutoff, toReconRow, type SourceRow } from "@/reconcile/rows";
-import { defaultResponder } from "@/reconcile/run";
+import { defaultResponder, summarizeReconciliation } from "@/reconcile/run";
 
 const CUTOFF = new Date("2025-01-01T00:00:00Z");
 let n = 0;
@@ -122,7 +124,48 @@ describe("current chart as of the cutoff", () => {
   });
 });
 
+describe("medication display", () => {
+  it("uses the drug name on an unresolved Epic medicationReference", () => {
+    const row = toReconRow(
+      {
+        id: "00000000-0000-4000-8000-000000000099",
+        resourceType: "MedicationRequest",
+        format: "FHIR_BUNDLE",
+        duplicateOfId: null,
+        codeSystem: null,
+        code: null,
+        resource: {
+          resourceType: "MedicationRequest",
+          status: "on-hold",
+          medicationReference: { reference: "Medication/eMed", display: "albuterol 2.5 mg/3 mL nebulizer" },
+          dosageInstruction: [{ text: "nebulized", doseAndRate: [{ doseQuantity: { value: 2.5, unit: "mg" } }] }],
+        },
+      },
+      "incoming",
+    );
+    expect(row.display).toBe("albuterol 2.5 mg/3 mL nebulizer");
+    expect(row.dose).toBe("2.5 mg");
+    expect(row.dosageText).toBe("nebulized");
+  });
+});
+
 describe("buildReconciliation", () => {
+  it("keeps a FHIR chart from another EHR on the incoming side when the rows are marked", () => {
+    const current = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
+    const fromEpic = condition("FHIR_BUNDLE", "44054006", "Diabetes mellitus type 2");
+    const r = buildReconciliation(
+      [
+        { ...current, side: "current" },
+        { ...fromEpic, side: "incoming" },
+      ],
+      CUTOFF,
+    );
+    expect(r.current.map((row) => row.code)).toEqual(["59621000"]);
+    expect(r.incoming.map((row) => row.code)).toEqual(["44054006"]);
+    expect(r.items.map((it) => it.match).sort()).toEqual(["CURRENT_ONLY", "NEW"]);
+    expect(r.items.find((it) => it.match === "NEW")?.incoming?.id).toBe(fromEpic.id);
+  });
+
   it("pairs by dedupe link, then code and day; the rest is NEW or CURRENT_ONLY", () => {
     const cur = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)");
     const linked = condition("CCDA", "59621000", "Essential hypertension (disorder)", {
@@ -151,6 +194,47 @@ describe("buildReconciliation", () => {
       current: null,
     });
     expect(r.items.map((it) => it.ordinal)).toEqual(r.items.map((_, i) => i));
+  });
+
+  it("pairs the same code on another day, and the same note text when there is no code", () => {
+    const cur = condition("FHIR_BUNDLE", "59621000", "Essential hypertension (disorder)", {
+      onset: "2019-01-01T00:00:00Z",
+    });
+    const later = condition("CCDA", "59621000", "Essential hypertension (disorder)", {
+      onset: "2024-06-01T00:00:00Z",
+    });
+    const note = (format: SourceRow["format"], text: string): SourceRow => ({
+      id: id(),
+      resourceType: "DocumentReference",
+      format,
+      duplicateOfId: null,
+      codeSystem: null,
+      code: null,
+      resource: { resourceType: "DocumentReference", status: "current", description: text, type: { text } },
+    });
+    const curNote = note("FHIR_BUNDLE", "Progress note walking independently");
+    const incNote = note("CCDA", "Progress note walking independently");
+    const refused = {
+      id: id(),
+      resourceType: "Immunization" as const,
+      format: "CCDA" as const,
+      duplicateOfId: null,
+      codeSystem: SYSTEM.CVX,
+      code: "08",
+      resource: {
+        resourceType: "Immunization",
+        status: "not-done",
+        vaccineCode: { coding: [{ system: SYSTEM.CVX, code: "08", display: "Hep B" }] },
+        occurrenceDateTime: "2020-01-01",
+      },
+    };
+    const r = buildReconciliation([cur, later, curNote, incNote, refused], CUTOFF);
+    expect(r.items.find((it) => it.incoming?.id === later.id)?.current?.id).toBe(cur.id);
+    expect(r.items.find((it) => it.incoming?.id === incNote.id)?.match).toBe("SAME");
+    const shot = r.items.find((it) => it.incoming?.id === refused.id)!;
+    expect(shot.match).toBe("NEW");
+    expect(clinicianLabel(shot)).toBe("Discontinued");
+    expect(shot.category).toBe("IMMUNIZATION");
   });
 
   it("flags a status flip, date and dose differences, and detail only the incoming copy has", () => {
@@ -269,5 +353,90 @@ describe("defaultResponder", () => {
     expect(
       defaultResponder({ ANTHROPIC_API_KEY: "test-key", ANTHROPIC_MODEL: "claude-opus-5-5" }),
     ).toMatchObject({ name: "anthropic", model: "claude-opus-5-5" });
+  });
+});
+
+describe("Claude summary fallback", () => {
+  let restore: (() => void) | null = null;
+  const capture = () => {
+    const lines: string[] = [];
+    restore = setLogSink((line) => lines.push(line));
+    return lines;
+  };
+  afterEach(() => restore?.());
+
+  const sample = () =>
+    buildReconciliation([condition("FHIR_BUNDLE", "714628002", "Prediabetes (finding)")], CUTOFF);
+
+  const failing = (error: string, name: Responder["name"] = "anthropic"): Responder => ({
+    name,
+    model: "claude-sonnet-5-5",
+    async respond() {
+      return {
+        responder: name,
+        model: "claude-sonnet-5-5",
+        servedModel: null,
+        raw: null,
+        stopReason: null,
+        error,
+        usage: null,
+      };
+    },
+  });
+
+  it("keeps a successful Claude summary", async () => {
+    const lines = capture();
+    const live: Responder = { ...templateResponder(), name: "anthropic", model: "test-model" };
+    const chosen = await summarizeReconciliation(sample(), live);
+    expect(chosen.fallbackError).toBeNull();
+    expect(chosen.responder.name).toBe("anthropic");
+    expect(chosen.result.checked.claims.some((c) => c.valid)).toBe(true);
+    expect(chosen.disclosure).toMatchObject({ model: "test-model" });
+    expect(lines).toEqual([]);
+  });
+
+  it("falls back to the rule-built summary when Claude rejects the key or the call fails", async () => {
+    const lines = capture();
+    for (const error of ["authentication", "connection"]) {
+      const chosen = await summarizeReconciliation(sample(), failing(error));
+      expect(chosen.responder.name).toBe("template");
+      expect(chosen.fallbackError).toBe(error);
+      expect(chosen.result.checked.error).toBeNull();
+      expect(chosen.result.checked.claims.length).toBeGreaterThan(0);
+      expect(chosen.result.checked.claims.every((c) => c.valid)).toBe(true);
+      expect(chosen.disclosure?.model).toBe("claude-sonnet-5-5");
+    }
+    const logged = lines.map((line) => JSON.parse(line) as { event: string; code: string });
+    expect(logged).toEqual([
+      expect.objectContaining({ event: "reconcile.claude_fallback", code: "authentication" }),
+      expect.objectContaining({ event: "reconcile.claude_fallback", code: "connection" }),
+    ]);
+  });
+
+  it("logs a classified code and drops free text that could carry record content", async () => {
+    const lines = capture();
+    const chosen = await summarizeReconciliation(
+      sample(),
+      failing("bad_request: Jesús618 born 1961-03-02"),
+    );
+    expect(chosen.fallbackError).toBe("bad_request");
+    expect(chosen.result.checked.claims.every((c) => c.valid)).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      level: "warn",
+      event: "reconcile.claude_fallback",
+      code: "bad_request",
+    });
+    expect(lines[0]).not.toMatch(/Jes|1961/);
+  });
+
+  it("leaves a recorded replay failure alone", async () => {
+    const lines = capture();
+    const chosen = await summarizeReconciliation(sample(), failing("authentication", "replay"));
+    expect(chosen.fallbackError).toBeNull();
+    expect(chosen.responder.name).toBe("replay");
+    expect(chosen.disclosure).toBeNull();
+    expect(chosen.result.checked.claims).toEqual([]);
+    expect(lines).toEqual([]);
   });
 });

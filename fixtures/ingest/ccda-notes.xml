@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic clinical notes. No real patient data. -->
+<ClinicalDocument xmlns="urn:hl7-org:v3">
+  <templateId root="2.16.840.1.113883.10.20.22.1.1"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5" extension="p-notes"/>
+      <patient>
+        <name><given>Note</given><family>ZZZnotes</family></name>
+        <administrativeGenderCode code="F"/>
+        <birthTime value="19800101"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <time value="20240301120000+0000"/>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.19.5" extension="author-1"/>
+      <assignedPerson><name><given>Ada</given><family>Ng</family></name></assignedPerson>
+    </assignedAuthor>
+  </author>
+  <component><structuredBody>
+    <component><section>
+      <code code="18842-5" codeSystem="2.16.840.1.113883.6.1" displayName="Discharge summary"/>
+      <title>Discharge summary</title>
+      <text>Synthetic discharge summary. Walking independently.</text>
+    </section></component>
+    <component><section>
+      <code code="34117-2" codeSystem="2.16.840.1.113883.6.1" displayName="History and physical note"/>
+      <title>History and physical</title>
+      <text>Synthetic history and physical. No acute distress.</text>
+    </section></component>
+    <component><section>
+      <code code="11506-3" codeSystem="2.16.840.1.113883.6.1" displayName="Progress note"/>
+      <title>Progress note</title>
+      <text>Synthetic progress note. Improving.</text>
+    </section></component>
+    <component><section>
+      <code code="11488-4" codeSystem="2.16.840.1.113883.6.1" displayName="Consult note"/>
+      <title>Consult note</title>
+      <text>Synthetic consult note. Agree with the plan.</text>
+    </section></component>
+    <component><section>
+      <code code="18748-4" codeSystem="2.16.840.1.113883.6.1" displayName="Diagnostic imaging study"/>
+      <title>Imaging narrative</title>
+      <text>Synthetic imaging narrative. No acute finding.</text>
+    </section></component>
+    <component><section>
+      <code code="11502-2" codeSystem="2.16.840.1.113883.6.1" displayName="Laboratory report"/>
+      <title>Laboratory report</title>
+      <text>Synthetic laboratory narrative. Results pending.</text>
+    </section></component>
+  </structuredBody></component>
+</ClinicalDocument>

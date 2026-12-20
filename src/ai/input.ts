@@ -6,12 +6,14 @@ import { SYSTEM } from "@/mapping/systems";
 import type { Category, Reconciliation } from "@/reconcile/build";
 import { day, type ReconRow } from "@/reconcile/rows";
 
-export type AiList = "problem" | "past_history" | "medication" | "allergy";
+export type AiList = "problem" | "past_history" | "medication" | "allergy" | "immunization" | "note";
 const LIST: Record<Category, AiList> = {
   PROBLEM: "problem",
   PMH: "past_history",
   MEDICATION: "medication",
   ALLERGY: "allergy",
+  IMMUNIZATION: "immunization",
+  NOTE: "note",
 };
 const SYSTEM_NAME: Record<string, string> = {
   [SYSTEM.SNOMED]: "SNOMED",

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic C-CDA. Templates beyond the Synthea set: health concern, social history, procedure act, note activity, and note sections. -->
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <templateId root="2.16.840.1.113883.10.20.22.1.1"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5" extension="p-wider" assigningAuthorityName="https://example.org/test"/>
+      <patient>
+        <name><given>Wider</given><family>ZZZcase</family></name>
+        <administrativeGenderCode code="F" codeSystem="2.16.840.1.113883.5.1"/>
+        <birthTime value="19900202"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <time value="20240301120000+0000"/>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.19.5" extension="author-w"/>
+      <assignedPerson><name><given>Ada</given><family>Ng</family></name></assignedPerson>
+    </assignedAuthor>
+  </author>
+  <component><structuredBody>
+    <component><section>
+      <code code="11506-3" codeSystem="2.16.840.1.113883.6.1" displayName="Progress note"/>
+      <title>Progress note</title>
+      <text>Synthetic progress note section.</text>
+      <entry><act classCode="ACT" moodCode="EVN">
+        <templateId root="2.16.840.1.113883.10.20.22.4.202" extension="2016-11-01"/>
+        <id root="note-act-1"/>
+        <code code="11506-3" codeSystem="2.16.840.1.113883.6.1" displayName="Progress note"/>
+        <text>Synthetic note activity. Walking independently.</text>
+        <statusCode code="completed"/>
+        <effectiveTime value="20240301120000+0000"/>
+      </act></entry>
+    </section></component>
+    <component><section>
+      <code code="18842-5" codeSystem="2.16.840.1.113883.6.1" displayName="Discharge summary"/>
+      <title>Discharge summary</title>
+      <text>Synthetic discharge summary section.</text>
+    </section></component>
+    <component><section>
+      <code code="34117-2" codeSystem="2.16.840.1.113883.6.1" displayName="History and physical note"/>
+      <title>History and physical</title>
+      <text>Synthetic history and physical section.</text>
+    </section></component>
+    <component><section>
+      <code code="11488-4" codeSystem="2.16.840.1.113883.6.1" displayName="Consult note"/>
+      <title>Consult note</title>
+      <text>Synthetic consult section.</text>
+    </section></component>
+    <component><section>
+      <templateId root="2.16.840.1.113883.10.20.22.2.17"/>
+      <code code="29762-2" codeSystem="2.16.840.1.113883.6.1" displayName="Social history"/>
+      <entry><observation classCode="OBS" moodCode="EVN">
+        <templateId root="2.16.840.1.113883.10.20.22.4.38"/>
+        <id root="soc-1"/>
+        <code code="229819007" codeSystem="2.16.840.1.113883.6.96" displayName="Tobacco use and exposure"/>
+        <statusCode code="completed"/>
+        <effectiveTime value="20240101"/>
+        <value xsi:type="CD" code="266927001" codeSystem="2.16.840.1.113883.6.96" displayName="Never smoker"/>
+      </observation></entry>
+    </section></component>
+    <component><section>
+      <templateId root="2.16.840.1.113883.10.20.22.2.5.1"/>
+      <entry><act classCode="ACT" moodCode="EVN">
+        <templateId root="2.16.840.1.113883.10.20.22.4.132"/>
+        <id root="hc-1"/>
+        <statusCode code="active"/>
+        <entryRelationship typeCode="SUBJ"><observation classCode="OBS" moodCode="EVN">
+          <templateId root="2.16.840.1.113883.10.20.22.4.4"/>
+          <code code="64572001" codeSystem="2.16.840.1.113883.6.96" displayName="Disease"/>
+          <value xsi:type="CD" code="38341003" codeSystem="2.16.840.1.113883.6.96" displayName="Hypertension">
+            <translation code="I10" codeSystem="2.16.840.1.113883.6.90"/>
+          </value>
+        </observation></entryRelationship>
+      </act></entry>
+    </section></component>
+    <component><section>
+      <templateId root="2.16.840.1.113883.10.20.22.2.7.1"/>
+      <entry><act classCode="ACT" moodCode="EVN">
+        <templateId root="2.16.840.1.113883.10.20.22.4.13"/>
+        <id root="proc-act-1"/>
+        <code code="80146002" codeSystem="2.16.840.1.113883.6.96" displayName="Appendectomy"/>
+        <statusCode code="completed"/>
+        <effectiveTime value="20220601"/>
+      </act></entry>
+    </section></component>
+  </structuredBody></component>
+</ClinicalDocument>

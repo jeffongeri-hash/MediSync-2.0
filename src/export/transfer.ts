@@ -22,7 +22,14 @@ import {
 import { checkConformance } from "@/export/conformance";
 import { diffResource, duplicateOnlyPatterns, type ResourceDiff } from "@/export/diff";
 import { provenanceFor, type SourceRef } from "@/export/provenance";
-import { TARGET_PROFILE, US_CORE_VERSION, toUsCore } from "@/export/us-core";
+import {
+  alignStoredAttachments,
+  placeAttachments,
+  profileLabel,
+  type DocumentFate,
+  type OutputProfile,
+} from "@/export/profiles";
+import { US_CORE_VERSION, toUsCore } from "@/export/us-core";
 
 type Json = Record<string, unknown>;
 export type SourceInfo = Omit<SourceRef, "resourceType" | "fhirId">;
@@ -71,6 +78,14 @@ export type TransferPlan = {
   bundleText: string | null;
   bundleSha256: string | null;
   issues: (IngestIssue & { rowId: string })[];
+  /** One row per note or document attachment: carried inline, converted to a Binary, or lost. */
+  documents: DocumentFate[];
+};
+
+export type PlanOptions = {
+  profile?: OutputProfile;
+  /** sha256 of stored attachment bytes. */
+  attachments?: ReadonlyMap<string, Buffer>;
 };
 
 /** Bundle order: Patient, then what others reference, then the rest; Provenance last. */
@@ -85,11 +100,18 @@ export const TYPE_ORDER: CanonicalType[] = [
   "Immunization",
   "Procedure",
   "Observation",
+  "DiagnosticReport",
   "DocumentReference",
 ];
 const keyOf = (type: string, id: string) => `${type}/${id}`;
 
-export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPlan {
+export function planTransfer(
+  rows: ExportRow[],
+  exportedAt: string,
+  opts: PlanOptions = {},
+): TransferPlan {
+  const profile = opts.profile ?? "us-core";
+  const attachmentBytes = opts.attachments ?? new Map<string, Buffer>();
   const sorted = [...rows].sort(
     (a, b) =>
       TYPE_ORDER.indexOf(a.resourceType) - TYPE_ORDER.indexOf(b.resourceType) ||
@@ -125,6 +147,8 @@ export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPla
   const provenance: BundleEntry[] = [];
   const outcomes: ResourceOutcome[] = [];
   const issues: TransferPlan["issues"] = [];
+  const documents: DocumentFate[] = [];
+  const extra: BundleEntry[] = [];
   for (const { row, us, conformance } of staged) {
     const type = row.resourceType;
     const at = { resourceType: type, fhirId: row.fhirId, path: type };
@@ -134,6 +158,13 @@ export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPla
     if (exported) {
       const copy = us.resource as Json;
       dropped = rewriteReferences(copy, fullUrls, isCanonicalType);
+      if (type === "DocumentReference" || type === "DiagnosticReport") {
+        const placed = placeAttachments(copy, profile, row.fhirId, attachmentBytes);
+        documents.push(...placed.fates);
+        for (const bin of placed.binaries) {
+          extra.push({ fullUrl: bin.fullUrl, resource: bin.resource });
+        }
+      }
       const valid = canonicalSchemas[type].safeParse(copy);
       if (!valid.success) throw new Error(`export copy of ${type} failed canonical validation`);
       body = { ...copy };
@@ -163,7 +194,11 @@ export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPla
       mustSupportMissing: conformance.mustSupportMissing,
       withheldDerivedCodings: us.withheldDerivedCodings,
       dropped,
-      diff: diffResource(row.resource as Json, body, dropped),
+      diff: diffResource(
+        alignStoredAttachments(row.resource as Json, body),
+        body,
+        dropped,
+      ),
       duplicateOnly: row.duplicates.map((d) => ({
         format: d.source.format,
         resourceType: d.resourceType,
@@ -218,11 +253,11 @@ export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPla
       const c = checkConformance(p.resource, "us-core-provenance");
       if (c.missing.length) throw new Error(`Provenance lacks ${c.missing.join(", ")}`);
     }
-    bundle = assembleBundle([...entries, ...provenance], exportedAt);
+    bundle = assembleBundle([...entries, ...extra, ...provenance], exportedAt);
     bundleText = serializeBundle(bundle);
   }
   return {
-    targetProfile: TARGET_PROFILE,
+    targetProfile: profileLabel(profile),
     exportedAt,
     patientFhirId: patients[0]?.fhirId ?? null,
     blockers,
@@ -232,5 +267,6 @@ export function planTransfer(rows: ExportRow[], exportedAt: string): TransferPla
     bundleText,
     bundleSha256: bundleText ? sha256(bundleText) : null,
     issues,
+    documents,
   };
 }

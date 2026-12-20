@@ -19,6 +19,7 @@ describe("parseCcda", () => {
       "MedicationStatement/med-ccda-1",
       "Immunization/imm-ccda-1",
       "Encounter/enc-ccda-1",
+      expect.stringMatching(/^DocumentReference\/ccda-[0-9a-f]{16}$/),
     ]);
     expect(r.resources.every((x) => x.sourcePatientId === "p-ccda-1")).toBe(true);
     expect(r.resources[1]!.sourcePath).toBe("/ClinicalDocument/component/structuredBody/component[1]/section/entry[1]/act");
@@ -89,6 +90,35 @@ describe("parseCcda", () => {
   it("returns a parse_error for malformed or non-C-CDA XML", () => {
     expect(parseCcda("<ClinicalDocument><x></ClinicalDocument>").issues[0]).toMatchObject({ severity: "ERROR", code: "parse_error" });
     expect(parseCcda("<Other/>").issues[0]).toMatchObject({ severity: "ERROR", code: "parse_error" });
+  });
+});
+
+describe("clinical note sections", () => {
+  const notes = parseCcda(readFileSync(join(process.cwd(), "fixtures/ingest/ccda-notes.xml"), "utf8"));
+  const docs = notes.resources.filter((r) => r.resource.resourceType === "DocumentReference");
+
+  it("turns the six US Core note narratives and the whole document into DocumentReferences", () => {
+    const types = docs.map((d) => {
+      const type = d.resource.type as { coding?: { code?: string }[] };
+      return type.coding?.[0]?.code;
+    });
+    expect(types).toEqual(["18842-5", "34117-2", "11506-3", "11488-4", "18748-4", "11502-2", "34133-9"]);
+    for (const doc of docs) {
+      const content = (doc.resource.content as { attachment: { contentType?: string; data?: string } }[])[0];
+      expect(content?.attachment.contentType).toBeTruthy();
+      expect(content?.attachment.data).toBeTruthy();
+      expect(doc.resource.author).toMatchObject([{ display: "Ada Ng" }]);
+      expect(doc.resource.category).toMatchObject([
+        { coding: [{ code: "clinical-note" }] },
+      ]);
+    }
+    const whole = docs.at(-1)!;
+    const xml = Buffer.from(
+      (whole.resource.content as { attachment: { data: string } }[])[0]!.attachment.data,
+      "base64",
+    ).toString("utf8");
+    expect(xml).toContain("<ClinicalDocument");
+    expect(xml).toContain("Synthetic discharge summary");
   });
 });
 
