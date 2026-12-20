@@ -6,6 +6,13 @@ import {
   buildClinicalSnapshot,
   buildSyntheticChestPainInput,
   buildSyntheticChestPainSnapshot,
+  buildSyntheticElderlyFallSnapshot,
+  buildSyntheticObgynSnapshot,
+  buildSyntheticPediatricsSnapshot,
+  buildAllSpecialtySnapshots,
+  answerElderlyFallQuestion,
+  answerObgynQuestion,
+  answerPediatricsQuestion,
 } from "./clinical-snapshot";
 import { runClinicalSidebarChat } from "./clinical-ai";
 import type { PatientClinicalContext } from "./clinical-chart";
@@ -260,5 +267,178 @@ describe("Chest Pain snapshot — sidebar chat answers", () => {
     expect(res.bullets[0]?.text).toContain("1,480 pg/mL");
     expect(res.citations.length).toBeGreaterThan(0);
     for (const c of res.citations) expect(ids.has(c.itemId)).toBe(true);
+  });
+});
+
+describe("Elderly Fall (Geriatrics / ED) Instant Clinical Snapshot", () => {
+  const fall = buildSyntheticElderlyFallSnapshot();
+  const ids = new Set(fall.evidence.map((e) => e.id));
+
+  it("includes Warfarin (INR 2.9) + Aspirin with critical ICH/surgical bleeding safety banner", () => {
+    expect(fall.patient.name).toBe("Eleanor812 Holloway");
+    expect(fall.inrSummary.value).toBe("INR 2.9");
+    expect(fall.bloodThinners.map((b) => b.name)).toEqual(["Warfarin", "Aspirin"]);
+    expect(fall.bloodThinnerSafety.level).toBe("critical");
+    expect(fall.bloodThinnerSafety.text).toMatch(/intracranial hemorrhage|reversal/i);
+  });
+
+  it("flags AGS Beers Criteria fall-risk medications and orthostatic watch", () => {
+    const beers = fall.medications.filter((m) => m.beersCriteria);
+    expect(beers.map((m) => m.name)).toEqual([
+      "Zolpidem 5 mg PO QHS",
+      "Lorazepam 0.5 mg PO PRN",
+      "Diphenhydramine 25 mg PO PRN",
+    ]);
+    for (const m of beers) {
+      expect(m.flagLabel).toContain("Beers Criteria");
+    }
+    expect(fall.medications.find((m) => m.name.includes("Lisinopril"))?.flagLabel).toMatch(/Orthostatic/i);
+  });
+
+  it("includes PT and OT mobility notes with FHIR and OCR line provenance", () => {
+    expect(fall.therapyNotes.map((t) => t.discipline)).toEqual(["PT", "OT"]);
+    const pt = fall.therapyNotes[0]!;
+    const ot = fall.therapyNotes[1]!;
+    expect(pt.highlights.join(" ")).toContain("rolling walker");
+    expect(pt.evidence.provenance.kind).toBe("fhir");
+    expect(ot.highlights.join(" ")).toContain("raised toilet seat");
+    expect(ot.evidence.provenance.kind).toBe("ocr");
+  });
+
+  it("highlights joint replacement laterality (Right Hip THA, Left Knee TKA) and Bilateral Cataracts", () => {
+    const prosthetics = fall.surgeries.filter((s) => s.prosthetic);
+    expect(prosthetics.map((s) => [s.laterality, s.jointTag, s.date])).toEqual([
+      ["Right", "Right Hip", "2021"],
+      ["Left", "Left Knee", "2018"],
+    ]);
+    expect(fall.surgeries.map((s) => s.name)).toContain("Bilateral Cataract Extraction");
+  });
+
+  it("answers Elderly Fall sidebar questions with verifiable snap- citations", async () => {
+    const a = answerElderlyFallQuestion("Which joints are replaced and what Beers meds is she on?", fall);
+    const text = a.bullets.map((b) => b.text).join("\n");
+    expect(text).toContain("Right Total Hip Replacement");
+    expect(text).toContain("Left Total Knee Replacement");
+    expect(text).toContain("Zolpidem");
+    expect(text).toContain("Lorazepam");
+    for (const c of a.citations) expect(ids.has(c.itemId)).toBe(true);
+
+    const routed = await runClinicalSidebarChat({
+      question: "Fall & Beers Review",
+      context: {
+        patientId: "p-fall",
+        displayName: "Synthetic",
+        mrn: "X",
+        birthDate: null,
+        gender: null,
+        sourceSystem: "synthea",
+        targetLabel: "OpenEMR",
+        items: [],
+      },
+      conflicts: [],
+      snapshot: "elderly-fall",
+    });
+    expect(routed.citations.length).toBeGreaterThan(0);
+    for (const c of routed.citations) expect(ids.has(c.itemId)).toBe(true);
+  });
+});
+
+describe("OB/GYN Instant Clinical Snapshot", () => {
+  const obgyn = buildSyntheticObgynSnapshot();
+  const ids = new Set(obgyn.evidence.map((e) => e.id));
+
+  it("includes Blood Type & Type and Screen (O-Negative / RhoGAM warning), LMP, TVUS, Pap, STIs, and Hemoglobin", () => {
+    expect(obgyn.patient.name).toBe("Camila304 Reyes");
+    expect(obgyn.bloodType.aboRh).toContain("O-Negative");
+    expect(obgyn.bloodType.antibodyScreen).toBe("Negative");
+    expect(obgyn.bloodType.rhNegative).toBe(true);
+    expect(obgyn.bloodType.safetyBanner).toMatch(/RhoGAM/i);
+    expect(obgyn.lmp.loinc).toBe("8665-2");
+    expect(obgyn.tvus.headline).toContain("2.4 cm");
+    expect(obgyn.papSmear.cytology).toBe("NILM");
+    expect(obgyn.papSmear.hpvCoTest).toContain("Negative");
+    expect(obgyn.stiPanel.results.map((r) => r.name)).toEqual([
+      "Chlamydia",
+      "Gonorrhea",
+      "HIV 4th-gen",
+      "Syphilis RPR",
+      "Hep B sAg",
+    ]);
+    expect(obgyn.hemoglobin.valueDisplay).toBe("10.4 g/dL");
+    expect(obgyn.hemoglobin.flag).toBe("low");
+    expect(obgyn.hemoglobin.deltaText).toBe("Δ -1.2 g/dL");
+  });
+
+  it("answers OB/GYN sidebar questions with verifiable snap- citations", async () => {
+    const a = answerObgynQuestion("What is her blood type and last hemoglobin?", obgyn);
+    const text = a.bullets.map((b) => b.text).join("\n");
+    expect(text).toContain("O-Negative");
+    expect(text).toContain("10.4 g/dL");
+    for (const c of a.citations) expect(ids.has(c.itemId)).toBe(true);
+
+    const routed = await runClinicalSidebarChat({
+      question: "OB/GYN Summary",
+      context: {
+        patientId: "p-ob",
+        displayName: "Synthetic",
+        mrn: "X",
+        birthDate: null,
+        gender: null,
+        sourceSystem: "synthea",
+        targetLabel: "OpenEMR",
+        items: [],
+      },
+      conflicts: [],
+      snapshot: "obgyn",
+    });
+    expect(routed.bullets.length).toBe(6);
+    for (const c of routed.citations) expect(ids.has(c.itemId)).toBe(true);
+  });
+});
+
+describe("Pediatrics Instant Clinical Snapshot", () => {
+  const peds = buildSyntheticPediatricsSnapshot();
+  const ids = new Set(peds.evidence.map((e) => e.id));
+
+  it("includes vaccinations with Annual Influenza due, prior X-rays, weight, allergy, and Albuterol", () => {
+    expect(peds.patient.name).toBe("Leo109 Park");
+    expect(peds.vaccinations.pills.find((p) => p.vaccine === "DTaP")?.status).toBe("up-to-date");
+    expect(peds.vaccinations.pills.find((p) => p.vaccine === "Annual Influenza")?.status).toBe("due");
+    expect(peds.xrays.map((x) => x.title)).toEqual([
+      "Left Distal Radius / Forearm X-Ray",
+      "Chest X-Ray (2-view)",
+    ]);
+    expect(peds.weightAllergiesMeds.weightKg).toBe(23.4);
+    expect(peds.weightAllergiesMeds.allergy.substance).toContain("Penicillin");
+    expect(peds.weightAllergiesMeds.activeMed.name).toContain("Albuterol");
+  });
+
+  it("answers Pediatrics sidebar questions and builds all 4 specialty snapshots", async () => {
+    const suite = buildAllSpecialtySnapshots();
+    expect(Object.keys(suite).sort()).toEqual(["chest-pain", "elderly-fall", "obgyn", "pediatrics"]);
+
+    const a = answerPediatricsQuestion("Is he up to date on vaccinations and what X-rays has he had?", peds);
+    const text = a.bullets.map((b) => b.text).join("\n");
+    expect(text).toContain("Annual Influenza: Due");
+    expect(text).toContain("Left Distal Radius");
+    for (const c of a.citations) expect(ids.has(c.itemId)).toBe(true);
+
+    const routed = await runClinicalSidebarChat({
+      question: "Pediatric Summary",
+      context: {
+        patientId: "p-peds",
+        displayName: "Synthetic",
+        mrn: "X",
+        birthDate: null,
+        gender: null,
+        sourceSystem: "synthea",
+        targetLabel: "OpenEMR",
+        items: [],
+      },
+      conflicts: [],
+      snapshot: "pediatrics",
+    });
+    expect(routed.citations.length).toBeGreaterThan(0);
+    for (const c of routed.citations) expect(ids.has(c.itemId)).toBe(true);
   });
 });

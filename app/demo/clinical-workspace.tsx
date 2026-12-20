@@ -8,8 +8,18 @@ import type {
   OcrDocument,
   PatientClinicalContext,
 } from "@/lib/clinical-chart";
-import type { ClinicalSnapshot, SnapshotEvidence } from "@/lib/clinical-snapshot";
+import type {
+  ClinicalSnapshot,
+  SnapshotEvidence,
+  SpecialtySnapshotId,
+  SpecialtySnapshotSuite,
+} from "@/lib/clinical-snapshot";
 import { ChestPainSnapshotPanel } from "./chest-pain-snapshot";
+import {
+  ElderlyFallSnapshotPanel,
+  ObgynSnapshotPanel,
+  PediatricsSnapshotPanel,
+} from "./specialty-snapshots";
 import { detectClinicalConflicts, type ClinicalConflict } from "@/lib/clinical-conflicts";
 import "./clinical-sidebar.css";
 
@@ -30,6 +40,37 @@ type AttachedNoteResult = {
 };
 
 type SidebarTab = "chat" | "docs" | "conflicts" | "note";
+type ComplaintView = "transfer" | SpecialtySnapshotId;
+
+const SPECIALTY_CHIPS: Record<
+  SpecialtySnapshotId,
+  { label: string; action: QuickAction; prompt: string; testId: string }
+> = {
+  "chest-pain": {
+    label: "Chest Pain Workup",
+    action: "chest_pain_workup",
+    prompt: "Chest Pain Workup: summarize troponin, NT-proBNP, echo, cath, surgeries, and blood thinners",
+    testId: "chip-chest-pain-workup",
+  },
+  "elderly-fall": {
+    label: "Fall & Beers Review",
+    action: "elderly_fall_workup",
+    prompt: "Fall & Beers Review: summarize blood thinners, Beers Criteria meds, PT/OT notes, and joint replacements",
+    testId: "chip-elderly-fall-workup",
+  },
+  obgyn: {
+    label: "OB/GYN Summary",
+    action: "obgyn_summary",
+    prompt: "OB/GYN Summary: summarize blood type & T&S, LMP, transvaginal ultrasound, Pap, STI panel, and hemoglobin",
+    testId: "chip-obgyn-summary",
+  },
+  pediatrics: {
+    label: "Pediatric Summary",
+    action: "pediatric_summary",
+    prompt: "Pediatric Summary: summarize vaccinations, prior X-rays, weight, allergies, and active meds",
+    testId: "chip-pediatric-summary",
+  },
+};
 
 const QUICK_CHIPS: { label: string; action: QuickAction; prompt: string; alert?: boolean }[] = [
   { label: "Problems", action: "problems", prompt: "Summarize active problems and diagnoses" },
@@ -50,22 +91,37 @@ export function ClinicalWorkspace({
   patients,
   initialProviderLabel,
   chestPainSnapshot,
+  specialtySnapshots,
 }: {
   patients: PatientClinicalContext[];
   initialProviderLabel: string;
   chestPainSnapshot?: ClinicalSnapshot;
+  specialtySnapshots?: SpecialtySnapshotSuite;
 }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string>(
     patients[0]?.patientId ?? "",
   );
   const [ocrByPatient, setOcrByPatient] = useState<Record<string, OcrDocument>>({});
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
-  const [complaintView, setComplaintView] = useState<"transfer" | "chest-pain">(
-    chestPainSnapshot ? "chest-pain" : "transfer",
+  const resolvedChestPain = specialtySnapshots?.["chest-pain"] ?? chestPainSnapshot;
+  const hasSnapshots = Boolean(specialtySnapshots || resolvedChestPain);
+  const [complaintView, setComplaintView] = useState<ComplaintView>(
+    hasSnapshots ? "chest-pain" : "transfer",
   );
   const [snapshotVerifyId, setSnapshotVerifyId] = useState<string | null>(null);
   const snapshotProvRef = useRef<HTMLDivElement | null>(null);
-  const chestPainActive = Boolean(chestPainSnapshot) && complaintView === "chest-pain";
+  const activeSpecialty: SpecialtySnapshotId | undefined =
+    complaintView === "transfer" ? undefined : complaintView;
+  const activeSpecialtySnapshot =
+    complaintView === "chest-pain"
+      ? resolvedChestPain
+      : complaintView === "elderly-fall"
+        ? specialtySnapshots?.["elderly-fall"]
+        : complaintView === "obgyn"
+          ? specialtySnapshots?.obgyn
+          : complaintView === "pediatrics"
+            ? specialtySnapshots?.pediatrics
+            : undefined;
   const [activeTab, setActiveTab] = useState<SidebarTab>("chat");
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -125,9 +181,12 @@ export function ClinicalWorkspace({
   const activeProvenanceItem = activeItemId ? (allItemsMap.get(activeItemId) ?? null) : null;
   const snapshotEvidenceMap = useMemo(() => {
     const map = new Map<string, SnapshotEvidence>();
-    for (const e of chestPainSnapshot?.evidence ?? []) map.set(e.id, e);
+    for (const e of resolvedChestPain?.evidence ?? []) map.set(e.id, e);
+    for (const e of specialtySnapshots?.["elderly-fall"]?.evidence ?? []) map.set(e.id, e);
+    for (const e of specialtySnapshots?.obgyn?.evidence ?? []) map.set(e.id, e);
+    for (const e of specialtySnapshots?.pediatrics?.evidence ?? []) map.set(e.id, e);
     return map;
-  }, [chestPainSnapshot]);
+  }, [resolvedChestPain, specialtySnapshots]);
   const activeSnapshotEvidence = snapshotVerifyId
     ? (snapshotEvidenceMap.get(snapshotVerifyId) ?? null)
     : null;
@@ -226,7 +285,7 @@ export function ClinicalWorkspace({
   async function sendQuestion(
     question: string,
     action: QuickAction = "free_text",
-    snapshot?: "chest-pain",
+    snapshot?: SpecialtySnapshotId,
   ) {
     if (!activeContext || !question.trim() || chatBusy) return;
     if (action === "transfer_note") {
@@ -387,33 +446,104 @@ export function ClinicalWorkspace({
           </div>
         </div>
 
-        {chestPainSnapshot && (
-          <div className="cw-complaint-bar" role="group" aria-label="Chief complaint view">
-            <span className="cw-complaint-label">Chief complaint:</span>
+        {hasSnapshots && (
+          <div className="cw-complaint-bar" role="group" aria-label="Chief complaint / specialty view">
+            <span className="cw-complaint-label">Clinical view:</span>
             <button
               type="button"
               className={`cw-complaint-btn ${complaintView === "transfer" ? "active" : ""}`}
               aria-pressed={complaintView === "transfer"}
-              onClick={() => setComplaintView("transfer")}
+              onClick={() => {
+                setComplaintView("transfer");
+                setSnapshotVerifyId(null);
+              }}
               data-testid="complaint-transfer"
             >
               Transfer Chart Review
             </button>
-            <button
-              type="button"
-              className={`cw-complaint-btn ${complaintView === "chest-pain" ? "active" : ""}`}
-              aria-pressed={complaintView === "chest-pain"}
-              onClick={() => setComplaintView("chest-pain")}
-              data-testid="complaint-chest-pain"
-            >
-              Chest Pain (ED Workup)
-            </button>
+            {resolvedChestPain && (
+              <button
+                type="button"
+                className={`cw-complaint-btn ${complaintView === "chest-pain" ? "active" : ""}`}
+                aria-pressed={complaintView === "chest-pain"}
+                onClick={() => {
+                  setComplaintView("chest-pain");
+                  setSnapshotVerifyId(null);
+                }}
+                data-testid="complaint-chest-pain"
+              >
+                Chest Pain (ED)
+              </button>
+            )}
+            {specialtySnapshots?.["elderly-fall"] && (
+              <button
+                type="button"
+                className={`cw-complaint-btn view-elderly-fall ${complaintView === "elderly-fall" ? "active" : ""}`}
+                aria-pressed={complaintView === "elderly-fall"}
+                onClick={() => {
+                  setComplaintView("elderly-fall");
+                  setSnapshotVerifyId(null);
+                }}
+                data-testid="complaint-elderly-fall"
+              >
+                Elderly Fall
+              </button>
+            )}
+            {specialtySnapshots?.obgyn && (
+              <button
+                type="button"
+                className={`cw-complaint-btn view-obgyn ${complaintView === "obgyn" ? "active" : ""}`}
+                aria-pressed={complaintView === "obgyn"}
+                onClick={() => {
+                  setComplaintView("obgyn");
+                  setSnapshotVerifyId(null);
+                }}
+                data-testid="complaint-obgyn"
+              >
+                OB/GYN
+              </button>
+            )}
+            {specialtySnapshots?.pediatrics && (
+              <button
+                type="button"
+                className={`cw-complaint-btn view-pediatrics ${complaintView === "pediatrics" ? "active" : ""}`}
+                aria-pressed={complaintView === "pediatrics"}
+                onClick={() => {
+                  setComplaintView("pediatrics");
+                  setSnapshotVerifyId(null);
+                }}
+                data-testid="complaint-pediatrics"
+              >
+                Pediatrics
+              </button>
+            )}
           </div>
         )}
 
-        {chestPainActive && chestPainSnapshot && (
+        {complaintView === "chest-pain" && resolvedChestPain && (
           <ChestPainSnapshotPanel
-            snapshot={chestPainSnapshot}
+            snapshot={resolvedChestPain}
+            activeId={snapshotVerifyId}
+            onVerify={verifySnapshotSource}
+          />
+        )}
+        {complaintView === "elderly-fall" && specialtySnapshots?.["elderly-fall"] && (
+          <ElderlyFallSnapshotPanel
+            snapshot={specialtySnapshots["elderly-fall"]}
+            activeId={snapshotVerifyId}
+            onVerify={verifySnapshotSource}
+          />
+        )}
+        {complaintView === "obgyn" && specialtySnapshots?.obgyn && (
+          <ObgynSnapshotPanel
+            snapshot={specialtySnapshots.obgyn}
+            activeId={snapshotVerifyId}
+            onVerify={verifySnapshotSource}
+          />
+        )}
+        {complaintView === "pediatrics" && specialtySnapshots?.pediatrics && (
+          <PediatricsSnapshotPanel
+            snapshot={specialtySnapshots.pediatrics}
             activeId={snapshotVerifyId}
             onVerify={verifySnapshotSource}
           />
@@ -698,9 +828,9 @@ export function ClinicalWorkspace({
 
           <div className="ev-patient-strip">
             <div className="ev-patient-row">
-              <span className="ev-patient-name">
-                {chestPainActive && chestPainSnapshot
-                  ? chestPainSnapshot.patient.name
+              <span className="ev-patient-name" data-testid="sidebar-patient-name">
+                {activeSpecialtySnapshot
+                  ? activeSpecialtySnapshot.patient.name
                   : activeContext.displayName}
               </span>
               <span className="ev-route-pill">
@@ -708,12 +838,12 @@ export function ClinicalWorkspace({
               </span>
             </div>
             <div className="ev-patient-meta">
-              {chestPainActive && chestPainSnapshot ? (
+              {activeSpecialtySnapshot ? (
                 <>
-                  {chestPainSnapshot.patient.age}
-                  {chestPainSnapshot.patient.sex} · MRN {chestPainSnapshot.patient.mrn} ·{" "}
-                  {chestPainSnapshot.patient.presentation} ·{" "}
-                  {chestPainSnapshot.sources.map((x) => x.sourceEhr).join(" + ")}
+                  {activeSpecialtySnapshot.patient.age}
+                  {activeSpecialtySnapshot.patient.sex} · MRN {activeSpecialtySnapshot.patient.mrn} ·{" "}
+                  {activeSpecialtySnapshot.patient.presentation} ·{" "}
+                  {activeSpecialtySnapshot.sources.map((x) => x.sourceEhr).join(" + ")}
                 </>
               ) : (
                 <>
@@ -769,23 +899,20 @@ export function ClinicalWorkspace({
           </div>
 
           <div className="ev-chips" aria-label="Quick clinical summary chips">
-            {chestPainActive && (
-              <button
-                type="button"
-                disabled={chatBusy}
-                className="ev-chip cps-chip"
-                data-testid="chip-chest-pain-workup"
-                onClick={() =>
-                  void sendQuestion(
-                    "Chest Pain Workup: summarize troponin, NT-proBNP, echo, cath, surgeries, and blood thinners",
-                    "chest_pain_workup",
-                    "chest-pain",
-                  )
-                }
-              >
-                Chest Pain Workup
-              </button>
-            )}
+            {activeSpecialty && (() => {
+              const chip = SPECIALTY_CHIPS[activeSpecialty];
+              return (
+                <button
+                  type="button"
+                  disabled={chatBusy}
+                  className="ev-chip cps-chip"
+                  data-testid={chip.testId}
+                  onClick={() => void sendQuestion(chip.prompt, chip.action, activeSpecialty)}
+                >
+                  {chip.label}
+                </button>
+              );
+            })()}
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip.action}
@@ -793,7 +920,7 @@ export function ClinicalWorkspace({
                 disabled={chatBusy}
                 className={`ev-chip ${chip.alert && criticalCount > 0 ? "alert-chip" : ""}`}
                 onClick={() =>
-                  void sendQuestion(chip.prompt, chip.action, chestPainActive ? "chest-pain" : undefined)
+                  void sendQuestion(chip.prompt, chip.action, activeSpecialty)
                 }
               >
                 {chip.label}
@@ -970,7 +1097,7 @@ export function ClinicalWorkspace({
             className="ev-composer"
             onSubmit={(e) => {
               e.preventDefault();
-              void sendQuestion(inputText, "free_text", chestPainActive ? "chest-pain" : undefined);
+              void sendQuestion(inputText, "free_text", activeSpecialty);
             }}
           >
             <div className="ev-input-row">

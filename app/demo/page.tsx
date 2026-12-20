@@ -7,7 +7,7 @@ import { demoMode } from "@/security/roles";
 import { resolveClinicalAiProvider } from "@/lib/clinical-ai";
 import { loadDemoClinicalContexts } from "@/lib/clinical-chart";
 import { ClinicalWorkspace } from "./clinical-workspace";
-import { buildSyntheticChestPainSnapshot } from "@/lib/clinical-snapshot";
+import { buildAllSpecialtySnapshots } from "@/lib/clinical-snapshot";
 import { TransferSection } from "./transfer";
 
 export const dynamic = "force-dynamic";
@@ -95,7 +95,7 @@ export default async function DemoPage({
       <ClinicalWorkspace
         patients={clinicalContexts}
         initialProviderLabel={aiProvider.label}
-        chestPainSnapshot={buildSyntheticChestPainSnapshot()}
+        specialtySnapshots={buildAllSpecialtySnapshots()}
       />
 
       <TransferSection

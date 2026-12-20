@@ -1417,3 +1417,80 @@ export function answerChestPainSnapshotQuestion(question: string, s: ClinicalSna
 
   return { answer, bullets, citations: dedupe(bullets.flatMap((b) => b.citations)) };
 }
+
+// ---------------------------------------------------------------------------
+// Multi-Specialty Snapshot Suite (Chest Pain + Elderly Fall + OB/GYN + Pediatrics)
+// ---------------------------------------------------------------------------
+
+import {
+  answerElderlyFallQuestion,
+  answerObgynQuestion,
+  answerPediatricsQuestion,
+  buildSyntheticElderlyFallSnapshot,
+  buildSyntheticObgynSnapshot,
+  buildSyntheticPediatricsSnapshot,
+  type BeersMedicationEntry,
+  type ElderlyFallSnapshot,
+  type ImmunizationPill,
+  type JointSurgeryEntry,
+  type ObgynSnapshot,
+  type PediatricXrayEntry,
+  type PediatricsSnapshot,
+  type StiResultEntry,
+  type TherapyNoteEntry,
+} from "./clinical-specialties";
+
+export {
+  answerElderlyFallQuestion,
+  answerObgynQuestion,
+  answerPediatricsQuestion,
+  buildSyntheticElderlyFallSnapshot,
+  buildSyntheticObgynSnapshot,
+  buildSyntheticPediatricsSnapshot,
+};
+
+export type {
+  BeersMedicationEntry,
+  ElderlyFallSnapshot,
+  ImmunizationPill,
+  JointSurgeryEntry,
+  ObgynSnapshot,
+  PediatricXrayEntry,
+  PediatricsSnapshot,
+  StiResultEntry,
+  TherapyNoteEntry,
+};
+
+export type SpecialtySnapshotId = "chest-pain" | "elderly-fall" | "obgyn" | "pediatrics";
+
+export type SpecialtySnapshotSuite = {
+  "chest-pain": ClinicalSnapshot;
+  "elderly-fall": ElderlyFallSnapshot;
+  obgyn: ObgynSnapshot;
+  pediatrics: PediatricsSnapshot;
+};
+
+export function buildAllSpecialtySnapshots(): SpecialtySnapshotSuite {
+  return {
+    "chest-pain": buildSyntheticChestPainSnapshot(),
+    "elderly-fall": buildSyntheticElderlyFallSnapshot(),
+    obgyn: buildSyntheticObgynSnapshot(),
+    pediatrics: buildSyntheticPediatricsSnapshot(),
+  };
+}
+
+export function answerSpecialtySnapshotQuestion(
+  specialty: SpecialtySnapshotId,
+  question: string,
+): SnapshotAnswer {
+  switch (specialty) {
+    case "chest-pain":
+      return answerChestPainSnapshotQuestion(question, buildSyntheticChestPainSnapshot());
+    case "elderly-fall":
+      return answerElderlyFallQuestion(question, buildSyntheticElderlyFallSnapshot());
+    case "obgyn":
+      return answerObgynQuestion(question, buildSyntheticObgynSnapshot());
+    case "pediatrics":
+      return answerPediatricsQuestion(question, buildSyntheticPediatricsSnapshot());
+  }
+}

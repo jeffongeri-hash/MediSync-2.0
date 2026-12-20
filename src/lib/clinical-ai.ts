@@ -6,8 +6,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { ClinicalSourceItem, PatientClinicalContext } from "./clinical-chart";
 import type { ClinicalConflict } from "./clinical-conflicts";
 import {
-  answerChestPainSnapshotQuestion,
-  buildSyntheticChestPainSnapshot,
+  answerSpecialtySnapshotQuestion,
+  type SpecialtySnapshotId,
 } from "./clinical-snapshot";
 
 export type ProviderKind = "openai-compatible" | "anthropic" | "local-grounded";
@@ -46,6 +46,9 @@ export type QuickAction =
   | "conflicts"
   | "transfer_note"
   | "chest_pain_workup"
+  | "elderly_fall_workup"
+  | "obgyn_summary"
+  | "pediatric_summary"
   | "free_text";
 
 const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
@@ -460,8 +463,8 @@ export async function runClinicalSidebarChat(params: {
   context: PatientClinicalContext;
   conflicts: readonly ClinicalConflict[];
   action?: QuickAction;
-  /** When "chest-pain", answer from the cross-EHR Chest Pain snapshot with snapshot citations. */
-  snapshot?: "chest-pain";
+  /** When set, answer from the active specialty cross-EHR snapshot with verifiable citations. */
+  snapshot?: SpecialtySnapshotId;
   env?: Record<string, string | undefined>;
   forceDeterministic?: boolean;
 }): Promise<ClinicalChatResponse> {
@@ -477,10 +480,22 @@ export async function runClinicalSidebarChat(params: {
   const allItems = collectAllItems(params.context);
   const generatedAt = new Date().toISOString();
 
-  if (params.snapshot === "chest-pain" || params.action === "chest_pain_workup") {
+  const activeSpecialty: SpecialtySnapshotId | undefined =
+    params.snapshot ??
+    (params.action === "chest_pain_workup"
+      ? "chest-pain"
+      : params.action === "elderly_fall_workup"
+        ? "elderly-fall"
+        : params.action === "obgyn_summary"
+          ? "obgyn"
+          : params.action === "pediatric_summary"
+            ? "pediatrics"
+            : undefined);
+
+  if (activeSpecialty) {
     // Grounded deterministically in the cross-EHR snapshot so every citation resolves to a
     // verifiable FHIR R4 resource or OCR line, independent of the configured LLM.
-    const snap = answerChestPainSnapshotQuestion(params.question, buildSyntheticChestPainSnapshot());
+    const snap = answerSpecialtySnapshotQuestion(activeSpecialty, params.question);
     return {
       ...snap,
       provider: {
