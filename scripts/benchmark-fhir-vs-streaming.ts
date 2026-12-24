@@ -12,10 +12,10 @@ import {
   CHEST_PAIN_CARDIOLOGY_FAX_FILENAME,
   CHEST_PAIN_CARDIOLOGY_FAX_TEXT,
   type SnapshotEvidence,
+  type SnapshotPatient,
   type SpecialtySnapshotId,
 } from "@/lib/clinical-snapshot";
-import { createSseParser, renderResponseText } from "@/lib/clinical-stream";
-import { shortCiteLabel } from "@/lib/clinical-suggested";
+import { createSseParser, renderResponseText, type SidebarChatResult } from "@/lib/clinical-stream";
 
 type Mode = "fhir" | "llm" | "auto";
 type Category = "structured" | "unstructured" | "negative";
@@ -70,9 +70,55 @@ function categoryFor(resourceType: string | undefined, text: string): ClinicalSo
   return "document";
 }
 
+type SnapshotChartSource = {
+  patient: SnapshotPatient;
+  evidence: SnapshotEvidence[];
+};
+
+type DonePayload = SidebarChatResult & {
+  ttftMs: number;
+  totalMs: number;
+  model: string;
+  patientId: string;
+};
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function rec(v: unknown): Record<string, unknown> | undefined {
+  return isRecord(v) ? v : undefined;
+}
+
+function str(v: unknown): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
+
+function isDonePayload(v: unknown): v is DonePayload {
+  return isRecord(v) && typeof v.answer === "string" && Array.isArray(v.citations) && typeof v.ttftMs === "number";
+}
+
+function fhirTitle(r: Record<string, unknown>): string | undefined {
+  const code = rec(r.code);
+  const coding0 = Array.isArray(code?.coding) ? rec(code.coding[0]) : undefined;
+  const med = rec(r.medicationCodeableConcept);
+  return str(code?.text) ?? str(coding0?.display) ?? str(med?.text) ?? str(r.vaccineCode);
+}
+
+function fhirValueText(r: Record<string, unknown>): string | undefined {
+  const qty = rec(r.valueQuantity);
+  const vq = qty ? String(qty.value) + " " + (str(qty.unit) ?? "") : undefined;
+  const dose0 = Array.isArray(r.dosageInstruction) ? rec(r.dosageInstruction[0]) : undefined;
+  return str(r.conclusion) ?? str(r.description) ?? vq ?? str(r.valueString) ?? str(dose0?.text);
+}
+
+function fhirDate(r: Record<string, unknown>): string | undefined {
+  return str(r.effectiveDateTime) ?? str(r.performedDateTime) ?? str(r.authoredOn) ?? str(r.date);
+}
+
 /** Turns a specialty snapshot's verifiable evidence into a chart context so the LLM sees the same sources. */
-function snapshotContext(id: SpecialtySnapshotId, snap: any): PatientClinicalContext {
-  const items: ClinicalSourceItem[] = (snap.evidence as SnapshotEvidence[]).map((e) => {
+function snapshotContext(id: SpecialtySnapshotId, snap: SnapshotChartSource): PatientClinicalContext {
+  const items: ClinicalSourceItem[] = snap.evidence.map((e) => {
     const p = e.provenance;
     let title = e.citationLabel;
     let valueText: string | undefined;
@@ -80,33 +126,37 @@ function snapshotContext(id: SpecialtySnapshotId, snap: any): PatientClinicalCon
     let status: string | undefined;
     if (p.kind === "fhir") {
       try {
-        const r = JSON.parse(p.snippet) as Record<string, any>;
-        const code = r.code?.text ?? r.code?.coding?.[0]?.display ?? r.medicationCodeableConcept?.text ?? r.vaccineCode;
-        if (typeof code === "string") title = code;
-        const vq = r.valueQuantity ? String(r.valueQuantity.value) + " " + (r.valueQuantity.unit ?? "") : undefined;
-        valueText = r.conclusion ?? r.description ?? vq ?? (typeof r.valueString === "string" ? r.valueString : undefined) ?? r.dosageInstruction?.[0]?.text;
-        if (!valueText && Array.isArray(r.entry)) valueText = JSON.stringify(r.entry).slice(0, 600);
-        date = r.effectiveDateTime ?? r.performedDateTime ?? r.authoredOn ?? r.date;
-        status = typeof r.status === "string" ? r.status : undefined;
+        const parsed: unknown = JSON.parse(p.snippet);
+        const r = rec(parsed);
+        if (r) {
+          const code = fhirTitle(r);
+          if (code) title = code;
+          valueText = fhirValueText(r);
+          if (!valueText && Array.isArray(r.entry)) valueText = JSON.stringify(r.entry).slice(0, 600);
+          date = fhirDate(r);
+          status = str(r.status);
+        } else {
+          valueText = p.snippet;
+        }
       } catch {
         valueText = p.snippet;
       }
     } else {
       valueText = p.snippet;
     }
-    const isOcr = p.kind === "ocr";
     return {
       id: e.id,
       citationLabel: e.citationLabel,
-      category: isOcr ? "document" : categoryFor(p.kind === "fhir" ? p.resourceType : undefined, title),
-      source: isOcr ? "ocr" : "fhir",
+      category: p.kind === "ocr" ? "document" : categoryFor(p.resourceType, title),
+      source: p.kind === "ocr" ? "ocr" : "fhir",
       title,
       valueText,
       status,
       date: typeof date === "string" ? date.slice(0, 19) : undefined,
-      provenance: isOcr
-        ? { kind: "ocr", filename: (p as any).filename, page: (p as any).page, lineStart: (p as any).lineStart, lineEnd: (p as any).lineEnd, section: (p as any).section, snippet: p.snippet }
-        : { kind: "fhir", resourceType: (p as any).resourceType, fhirId: (p as any).fhirId, snippet: p.snippet },
+      provenance:
+        p.kind === "ocr"
+          ? { kind: "ocr", filename: p.filename, page: p.page, lineStart: p.lineStart, lineEnd: p.lineEnd, section: p.section, snippet: p.snippet }
+          : { kind: "fhir", resourceType: p.resourceType, fhirId: p.fhirId, snippet: p.snippet },
     };
   });
   return {
@@ -159,16 +209,18 @@ async function callStream(base: string, body: unknown) {
   if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
   const ct = res.headers.get("content-type") ?? "";
   if (!ct.includes("text/event-stream")) throw new Error("expected SSE, got " + ct);
-  let ttft: number | null = null;
-  let deltas = 0;
-  let done: any = null;
-  let err: string | null = null;
-  const parser = createSseParser((event, data: any) => {
+  const state: { ttft: number | null; deltas: number; done: DonePayload | null; err: string | null } = {
+    ttft: null,
+    deltas: 0,
+    done: null,
+    err: null,
+  };
+  const parser = createSseParser((event, data: unknown) => {
     if (event === "delta") {
-      deltas++;
-      if (ttft === null) ttft = performance.now() - t0;
-    } else if (event === "done") done = data;
-    else if (event === "error") err = data?.error ?? "error";
+      state.deltas++;
+      if (state.ttft === null) state.ttft = performance.now() - t0;
+    } else if (event === "done" && isDonePayload(data)) state.done = data;
+    else if (event === "error") state.err = isRecord(data) && typeof data.error === "string" ? data.error : "error";
   });
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -179,8 +231,8 @@ async function callStream(base: string, body: unknown) {
   }
   parser.end();
   const total = performance.now() - t0;
-  if (!done) throw new Error(err ?? "no done event");
-  return { done, ttft: ttft ?? total, total, deltas };
+  if (!state.done) throw new Error(state.err ?? "no done event");
+  return { done: state.done, ttft: state.ttft ?? total, total, deltas: state.deltas };
 }
 
 function pct(arr: number[], p: number) {
@@ -232,8 +284,8 @@ async function main() {
           const cites: { itemId: string; label: string }[] = [
             ...(done.citations ?? []),
             ...(done.view?.citations ?? []),
-            ...(done.view?.rows ?? []).flatMap((r: any) => r.citations ?? []),
-            ...(done.bullets ?? []).flatMap((b: any) => b.citations ?? []),
+            ...(done.view?.rows ?? []).flatMap((r) => r.citations ?? []),
+            ...(done.bullets ?? []).flatMap((b) => b.citations ?? []),
           ];
           const uniq = [...new Map(cites.map((x) => [x.itemId, x])).values()];
           const hits = c.facts.filter((alts) => alts.some((re) => new RegExp(re, "i").test(text))).length;

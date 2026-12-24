@@ -55,11 +55,29 @@ async function collect(gen: AsyncGenerator<SidebarStreamEvent>) {
 }
 
 function parseSse(text: string) {
-  const events: { event: string; data: any }[] = [];
+  const events: { event: string; data: unknown }[] = [];
   const p = createSseParser((event, data) => events.push({ event, data }));
   p.push(text);
   p.end();
   return events;
+}
+
+function metaOf(evs: SidebarStreamEvent[]) {
+  const first = evs[0];
+  expect(first?.event).toBe("meta");
+  if (!first || first.event !== "meta") throw new Error("expected meta");
+  return first.data;
+}
+
+function doneOf(evs: SidebarStreamEvent[]) {
+  const last = evs[evs.length - 1];
+  expect(last?.event).toBe("done");
+  if (!last || last.event !== "done") throw new Error("expected done");
+  return last.data;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 afterEach(() => {
@@ -112,11 +130,11 @@ describe("SSE streaming", () => {
   it("deterministic fast path emits meta -> delta -> done with timing", async () => {
     const evs = await collect(streamSidebarChat({ question: "Last troponin?", context: marcus, conflicts, mode: "auto", env: llmEnv }));
     expect(evs.map((e) => e.event)).toEqual(["meta", "delta", "done"]);
-    const meta = evs[0]!.data as any;
+    const meta = metaOf(evs);
     expect(meta.route).toBe("fhir-deterministic");
     expect(meta.patientId).toBe("marcus");
-    const done = evs[2]!.data as any;
-    expect(done.view.headline).toBe("42 ng/L");
+    const done = doneOf(evs);
+    expect(done.view?.headline).toBe("42 ng/L");
     expect(done.citations.length).toBeGreaterThan(0);
     expect(typeof done.ttftMs).toBe("number");
     expect(done.totalMs).toBeGreaterThanOrEqual(done.ttftMs);
@@ -125,9 +143,9 @@ describe("SSE streaming", () => {
 
   it("streams OpenAI-compatible tokens progressively and parses the SOURCES line into citations", async () => {
     const pieces = ["Last cath: 85% prox", "imal RCA stenosis\n• Treated with ", "DES placement.", "\nSOUR", "CES: c1, bogus-id"];
-    const fetchSpy = vi.fn(async (_url: string, init: any) => {
-      const body = JSON.parse(init.body);
-      expect(body.stream).toBe(true);
+    const fetchSpy = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      expect(isRecord(body) ? body.stream : undefined).toBe(true);
       return new Response(
         sseBody(pieces.map((p) => "data: " + JSON.stringify({ choices: [{ delta: { content: p } }] }) + "\n\n").concat(["data: [DONE]\n\n"])),
         { status: 200, headers: { "content-type": "text/event-stream" } },
@@ -136,17 +154,15 @@ describe("SSE streaming", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const evs = await collect(streamSidebarChat({ question: "Describe the cath vessel and stent details", context: marcus, conflicts, mode: "llm", env: llmEnv }));
     expect(fetchSpy.mock.calls[0]![0]).toBe("http://llm.test/v1/chat/completions");
-    expect(evs[0]!.event).toBe("meta");
-    expect((evs[0]!.data as any).route).toBe("llm-stream");
-    const deltas = evs.filter((e) => e.event === "delta").map((e) => (e.data as any).text);
+    expect(metaOf(evs).route).toBe("llm-stream");
+    const deltas = evs.filter((e): e is Extract<SidebarStreamEvent, { event: "delta" }> => e.event === "delta").map((e) => e.data.text);
     expect(deltas.length).toBeGreaterThan(1);
     const streamed = deltas.join("");
     expect(streamed).not.toMatch(/SOURCES/);
     expect(streamed).toMatch(/85% proximal RCA stenosis/);
-    const done = evs[evs.length - 1]!.data as any;
-    expect(evs[evs.length - 1]!.event).toBe("done");
+    const done = doneOf(evs);
     expect(done.answer).toBe("Last cath: 85% proximal RCA stenosis");
-    expect(done.bullets.map((b: any) => b.text)).toEqual(["Treated with DES placement."]);
+    expect(done.bullets.map((b) => b.text)).toEqual(["Treated with DES placement."]);
     expect(done.citations).toEqual([{ itemId: "c1", label: "Cath" }]);
     expect(done.model).toBe("test-model");
   });
@@ -155,7 +171,7 @@ describe("SSE streaming", () => {
     const json = JSON.stringify({ answer: "LVEF 45%", bullets: [{ text: "Inferior wall hypokinesis", itemIds: ["e1"] }] });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(sseBody(["data: " + JSON.stringify({ choices: [{ delta: { content: json } }] }) + "\n\n", "data: [DONE]\n\n"]))));
     const evs = await collect(streamSidebarChat({ question: "Summarize echo findings", context: marcus, conflicts, mode: "llm", env: llmEnv }));
-    const done = evs[evs.length - 1]!.data as any;
+    const done = doneOf(evs);
     expect(done.answer).toBe("LVEF 45%");
     expect(done.citations).toEqual([{ itemId: "e1", label: "TTE" }]);
   });
@@ -163,8 +179,7 @@ describe("SSE streaming", () => {
   it("falls back to the deterministic engine when the LLM stream fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
     const evs = await collect(streamSidebarChat({ question: "Summarize echo findings", context: marcus, conflicts, mode: "llm", env: llmEnv }));
-    const done = evs[evs.length - 1]!.data as any;
-    expect(evs[evs.length - 1]!.event).toBe("done");
+    const done = doneOf(evs);
     expect(done.provider.fallbackUsed).toBe(true);
     expect(done.route).toBe("fhir-deterministic");
   });
@@ -196,8 +211,10 @@ describe("/api/sidebar-chat route", () => {
     expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
     const events = parseSse(await res.text());
     expect(events.map((e) => e.event)).toEqual(["meta", "delta", "done"]);
-    expect(events[2]!.data.view.headline).toBe("42 ng/L");
-    expect(events[0]!.data.mode).toBe("auto");
+    const done = events[2]?.data;
+    const meta = events[0]?.data;
+    expect(isRecord(done) && isRecord(done.view) ? done.view.headline : undefined).toBe("42 ng/L");
+    expect(isRecord(meta) ? meta.mode : undefined).toBe("auto");
   });
 
   it("returns SSE events when the client sends Accept: text/event-stream", async () => {
