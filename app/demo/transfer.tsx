@@ -304,7 +304,7 @@ export async function TransferSection({
                 <span className="name">Inspect technical element-level table</span>
                 <span className="subtle">Counts by resource type, for engineers</span>
               </summary>
-              <div className="table-scroll">
+              <div className="table-scroll" tabIndex={0}>
                 <table className="ledger">
                   <caption className="table-caption">Element-level diff by resource type</caption>
                   <thead>

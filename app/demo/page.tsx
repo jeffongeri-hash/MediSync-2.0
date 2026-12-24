@@ -124,7 +124,7 @@ export default async function DemoPage({
           Synthea also emits billing resources (Claim, ExplanationOfBenefit), which are counted in
           the entry total.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} aria-label="Patients and what their FHIR bundles hold">
           <table className="ledger">
             <thead>
               <tr>
@@ -236,7 +236,7 @@ export default async function DemoPage({
           Opening this page wrote one READ per patient. The table refuses UPDATE and DELETE at the
           database level.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} aria-label="Audit log, latest 12">
           <table className="ledger audit">
             <thead>
               <tr>

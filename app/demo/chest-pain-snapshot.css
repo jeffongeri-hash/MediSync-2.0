@@ -286,18 +286,19 @@
 .cps-src {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.3rem;
+  max-width: 100%;
   font-size: 0.7rem;
   font-weight: 700;
   padding: 0.14rem 0.5rem;
   border-radius: 999px;
   border: 1px solid transparent;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .cps-src-detail {
-  font-weight: 500;
-  opacity: 0.85;
+  font-weight: 600;
 }
 
 .cps-src-dot {
@@ -309,7 +310,7 @@
 
 .cps-src.src-epic { background: #fdf2f8; color: #9d174d; border-color: #fbcfe8; }
 .cps-src.src-cerner { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-.cps-src.src-ecw { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.cps-src.src-ecw { background: #f0fdf4; color: #14532d; border-color: #bbf7d0; }
 .cps-src.src-veradigm { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
 .cps-src.src-openemr { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
 .cps-src.src-openmrs { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
