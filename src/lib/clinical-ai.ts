@@ -5,6 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ClinicalSourceItem, PatientClinicalContext } from "./clinical-chart";
 import type { ClinicalConflict } from "./clinical-conflicts";
+import { answerSuggestedChartQuestion, detectSuggestedQuestion } from "./clinical-suggested";
 import {
   answerSpecialtySnapshotQuestion,
   type SpecialtySnapshotId,
@@ -28,6 +29,8 @@ export type ClinicalChatResponse = {
   answer: string;
   bullets: CitedBullet[];
   citations: { itemId: string; label: string }[];
+  /** Provider-first structured layout (suggested chart answers). */
+  view?: import("./clinical-suggested").ProviderAnswerView;
   provider: {
     kind: ProviderKind;
     label: string;
@@ -86,7 +89,7 @@ export function resolveClinicalAiProvider(
   };
 }
 
-function collectAllItems(ctx: PatientClinicalContext): ClinicalSourceItem[] {
+export function collectAllItems(ctx: PatientClinicalContext): ClinicalSourceItem[] {
   return [
     ...(ctx.items ?? []),
     ...(ctx.ocrDocument?.extractedItems ?? []),
@@ -368,13 +371,114 @@ export function draftTransferSoapNote(
   return lines.join("\n");
 }
 
-function buildLlmPrompts(
+export type NumberedProvenanceDocument = {
+  doc_id: string;
+  type: string;
+  title: string;
+  lines: string[];
+};
+
+/**
+ * Builds numbered provenance documents matching the fine-tuned MediSync LLM contract
+ * ([doc_id:SECTION] and [doc_id:pPAGE.lLINE] citations resolved against numbered lines).
+ */
+export function buildNumberedDocuments(
+  ctx: PatientClinicalContext,
+  items: readonly ClinicalSourceItem[],
+): NumberedProvenanceDocument[] {
+  const docs: NumberedProvenanceDocument[] = [];
+  const fhirLines: string[] = [
+    `Patient: ${ctx.displayName}   MRN: ${ctx.mrn}   DOB: ${ctx.birthDate ?? "Unknown"}   Sex: ${ctx.gender ?? "Unknown"}`,
+    `Route: ${ctx.sourceSystem} -> ${ctx.targetLabel}`,
+  ];
+  const sections: [string, ClinicalSourceItem["category"]][] = [
+    ["PROBLEMS", "problem"],
+    ["MEDICATIONS", "medication"],
+    ["ALLERGIES", "allergy"],
+    ["LABS", "lab"],
+    ["REPORTS_AND_PROCEDURES", "document"],
+  ];
+  for (const [header, cat] of sections) {
+    const group = items.filter((i) => i.category === cat && i.source !== "ocr");
+    if (group.length === 0) continue;
+    fhirLines.push("", header);
+    for (const i of group) {
+      const parts = [i.title];
+      if (i.valueText) parts.push(i.valueText);
+      if (i.status) parts.push(`status=${i.status}`);
+      if (i.date) parts.push(`date=${i.date}`);
+      fhirLines.push(`- ${parts.join(" | ")} (id=${i.id})`);
+    }
+  }
+  docs.push({
+    doc_id: "FHIR1",
+    type: "fhir_chart",
+    title: "FHIR Clinical Chart Summary",
+    lines: fhirLines.map((line, idx) => `p1.l${idx + 1}| ${line}`),
+  });
+
+  if (ctx.ocrDocument) {
+    const ocrLines: string[] = [];
+    for (const page of ctx.ocrDocument.pages) {
+      const pageLines = page.lines.length > 0 ? page.lines : page.text.split("\n");
+      for (let i = 0; i < pageLines.length && ocrLines.length < 120; i++) {
+        ocrLines.push(`p${page.page}.l${i + 1}| ${pageLines[i]}`);
+      }
+    }
+    docs.push({
+      doc_id: "OCR1",
+      type: "scanned_document",
+      title: ctx.ocrDocument.filename,
+      lines: ocrLines,
+    });
+  }
+
+  return docs;
+}
+
+export function buildLlmPrompts(
   question: string,
   ctx: PatientClinicalContext,
   conflicts: readonly ClinicalConflict[],
+  maxItems = 32,
 ): { system: string; user: string } {
   const allItems = collectAllItems(ctx);
-  const compactItems = allItems.slice(0, 32).map((i) => ({
+  // Select clinically balanced, deduplicated items across all categories so allergies/reports
+  // are never crowded out by dozens of repeated vitals or historical refills, while staying compact.
+  const seenKey = new Set<string>();
+  const deduped = allItems.filter((i) => {
+    const key = `${i.category}|${i.source}|${i.title}|${i.valueText ?? ""}|${i.status ?? ""}`;
+    if (seenKey.has(key)) return false;
+    seenKey.add(key);
+    return true;
+  });
+  const cap = Math.min(maxItems, 48);
+  const quotas: [ClinicalSourceItem["category"], number][] = [
+    ["allergy", 10],
+    ["problem", 10],
+    ["medication", 12],
+    ["lab", 10],
+    ["document", 10],
+  ];
+  const picked: ClinicalSourceItem[] = [];
+  const pickedIds = new Set<string>();
+  for (const [cat, limit] of quotas) {
+    for (const item of deduped.filter((i) => i.category === cat).slice(0, limit)) {
+      if (picked.length < cap && !pickedIds.has(item.id)) {
+        picked.push(item);
+        pickedIds.add(item.id);
+      }
+    }
+  }
+  for (const item of deduped) {
+    if (picked.length >= cap) break;
+    if (!pickedIds.has(item.id)) {
+      picked.push(item);
+      pickedIds.add(item.id);
+    }
+  }
+  const selectedItems = picked;
+  const compactItems = selectedItems.map((i) => ({
     id: i.id,
     label: i.citationLabel,
     category: i.category,
@@ -382,6 +486,7 @@ function buildLlmPrompts(
     title: i.title,
     value: i.valueText,
     status: i.status,
+    ...(maxItems > 32 && i.date ? { date: i.date } : {}),
   }));
   const compactConflicts = conflicts.map((c) => ({
     severity: c.severity,
@@ -390,12 +495,16 @@ function buildLlmPrompts(
     detail: c.detail,
     sourceItemIds: c.sourceItemIds,
   }));
+  const documents = buildNumberedDocuments(ctx, selectedItems);
 
   const system = `You are MediSync Clinical AI, an Evidently-style clinical EHR sidebar assistant.
 Answer ONLY using the provided synthetic patient FHIR resources, OCR document items, and detected conflicts.
 Never invent clinical facts. Cite exact item IDs from the provided list for every bullet.
+Every bullet must also end with inline source provenance citations in the form [doc_id:SECTION] (SECTION = the document's section header, e.g. [FHIR1:MEDICATIONS] or [OCR1:ACTIVE_MEDICATIONS]); [doc_id:pPAGE.lLINE] line citations are also accepted. Both are resolved against the numbered lines in "documents".
+If the answer is not in the provided documents, say "Not documented in transfer packet" and do not guess.
+You are a documentation aid, not medical advice and not clinical decision support.
 Respond strictly as JSON with this shape:
-{"answer": "1-2 sentence clinical summary", "bullets": [{"text": "concise factual clinical bullet", "itemIds": ["fhir-med-1", "ocr-med-1"]}]}`;
+{"answer": "1-2 sentence clinical summary", "bullets": [{"text": "concise factual clinical bullet [doc_id:SECTION]", "itemIds": ["fhir-med-1", "ocr-med-1"]}]}`;
 
   const user = JSON.stringify({
     patient: {
@@ -409,12 +518,13 @@ Respond strictly as JSON with this shape:
     items: compactItems,
     conflicts: compactConflicts,
     ocrExcerpt: ctx.ocrDocument ? ctx.ocrDocument.fullText.slice(0, 1800) : null,
+    documents,
   });
 
   return { system, user };
 }
 
-function parseLlmJson(
+export function parseLlmJson(
   raw: string,
   allItems: readonly ClinicalSourceItem[],
 ): Omit<ClinicalChatResponse, "provider" | "generatedAt"> | null {
@@ -455,6 +565,24 @@ function parseLlmJson(
 }
 
 /**
+ * Which deterministic fast path (if any) answers this request in hybrid "auto" mode:
+ * suggested chart questions and specialty snapshot questions never wait on an LLM.
+ */
+export function deterministicRouteFor(params: {
+  question: string;
+  action?: QuickAction;
+  snapshot?: SpecialtySnapshotId;
+}): "suggested" | "specialty" | null {
+  const specialtyAction =
+    params.action === "chest_pain_workup" ||
+    params.action === "elderly_fall_workup" ||
+    params.action === "obgyn_summary" ||
+    params.action === "pediatric_summary";
+  if (params.snapshot || specialtyAction) return "specialty";
+  return detectSuggestedQuestion(params.question) ? "suggested" : null;
+}
+
+/**
  * Main entry point for /api/sidebar-chat. Routes to OpenAI-compatible LLM, Anthropic Claude,
  * or the deterministic grounded clinical engine, with automatic safe fallback.
  */
@@ -467,6 +595,8 @@ export async function runClinicalSidebarChat(params: {
   snapshot?: SpecialtySnapshotId;
   env?: Record<string, string | undefined>;
   forceDeterministic?: boolean;
+  /** LLM-only benchmark mode: bypass the suggested-question and specialty deterministic fast paths. */
+  skipDeterministicRoutes?: boolean;
 }): Promise<ClinicalChatResponse> {
   const env = params.env ?? process.env;
   const provider = params.forceDeterministic
@@ -480,8 +610,25 @@ export async function runClinicalSidebarChat(params: {
   const allItems = collectAllItems(params.context);
   const generatedAt = new Date().toISOString();
 
-  const activeSpecialty: SpecialtySnapshotId | undefined =
-    params.snapshot ??
+  // Suggested chart questions (last echo, troponin, blood thinners, ...) are answered deterministically
+  // from this patient's own chart so every suggested chip gets a grounded, cited answer.
+  const suggested = params.snapshot || params.skipDeterministicRoutes ? null : detectSuggestedQuestion(params.question);
+  if (suggested && !params.action?.endsWith("_workup") && params.action !== "obgyn_summary" && params.action !== "pediatric_summary") {
+    const snap = answerSuggestedChartQuestion(suggested, params.context);
+    return {
+      ...snap,
+      provider: {
+        kind: "local-grounded",
+        label: "Chart · Grounded",
+        model: "deterministic-fhir-ocr-chart-v1",
+      },
+      generatedAt,
+    };
+  }
+
+  const activeSpecialty: SpecialtySnapshotId | undefined = params.skipDeterministicRoutes
+    ? undefined
+    : params.snapshot ??
     (params.action === "chest_pain_workup"
       ? "chest-pain"
       : params.action === "elderly_fall_workup"

@@ -1,0 +1,42 @@
+{
+  "round": 1,
+  "recordedAt": "2026-12-23T20:35:00-06:00",
+  "baseModel": "google/medgemma-1.5-4b-it",
+  "modelRepo": "jomedisync/medisync-medgemma15-4b-qlora",
+  "modelUrl": "https://huggingface.co/jomedisync/medisync-medgemma15-4b-qlora",
+  "resultsDataset": "jomedisync/medisync-medgemma15-lab",
+  "resultsUrl": "https://huggingface.co/datasets/jomedisync/medisync-medgemma15-lab",
+  "hfJobId": "6b2c5ae9b24e6835cb6280dd",
+  "hfJobUrl": "https://huggingface.co/jobs/jomedisync/6b2c5ae9b24e6835cb6280dd",
+  "hardware": "l4x1 (24GB L4)",
+  "precision": "bf16 (QLoRA adapter merged)",
+  "costUsdApprox": 1.43,
+  "evalSampleSize": 200,
+  "evalErrors": 0,
+  "metrics": {
+    "formatComplianceJsonPct": { "base": 3.5, "finetuned": 100.0 },
+    "groundingPct": { "base": 0.8, "finetuned": 98.3 },
+    "citationValidityPct": { "base": 17.9, "finetuned": 98.7 },
+    "citationRecallPct": { "base": 12.6, "finetuned": 97.6 },
+    "answerAccuracyPct": { "base": 11.5, "finetuned": 97.5 },
+    "conflictRecallPct": { "base": 54.4, "finetuned": 87.7 },
+    "abstentionAccuracyPct": { "base": 0.0, "finetuned": 100.0 },
+    "hallucinationRatePct": { "base": 95.5, "finetuned": 3.5 },
+    "recommendedQaCoveragePct": { "base": 0.0, "finetuned": 100.0 },
+    "ttftMs": { "p50": 206.2, "p95": 488.3 },
+    "totalLatencyMs": { "p50": 8828.6, "p95": 15406.3 },
+    "meanCompletionTokens": 245.1,
+    "over12sSidebarTimeoutCount": 46
+  },
+  "taskAccuracyPct": {
+    "clinical_summary": 100.0,
+    "conflict_detection": 100.0,
+    "grounded_qa": 100.0,
+    "recommended_qa": 90.0
+  },
+  "sidebarIntegrationEnv": {
+    "MEDISYNC_LLM_BASE_URL": "http://<vllm-host>:8000/v1",
+    "MEDISYNC_LLM_MODEL": "jomedisync/medisync-medgemma15-4b-qlora"
+  },
+  "nextOptimization": "Quantize to FP8/AWQ (4-bit) to push total p95 latency under the 12,000 ms sidebar timeout and target <= 3,000 ms with streaming."
+}

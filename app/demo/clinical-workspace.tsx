@@ -2,6 +2,8 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import type { CitedBullet, QuickAction } from "@/lib/clinical-ai";
+import type { ProviderAnswerView, ProviderCitation } from "@/lib/clinical-suggested";
+import { createSseParser } from "@/lib/clinical-stream";
 import { draftTransferSoapNote } from "@/lib/clinical-ai";
 import type {
   ClinicalSourceItem,
@@ -29,6 +31,17 @@ type ChatMessage = {
   text: string;
   bullets?: CitedBullet[];
   citations?: { itemId: string; label: string }[];
+  view?: ProviderAnswerView;
+  streaming?: boolean;
+};
+
+type SidebarChatPayload = {
+  answer?: string;
+  bullets?: CitedBullet[];
+  citations?: { itemId: string; label: string }[];
+  view?: ProviderAnswerView;
+  provider?: { label: string };
+  error?: string;
 };
 
 type AttachedNoteResult = {
@@ -40,7 +53,7 @@ type AttachedNoteResult = {
 };
 
 type SidebarTab = "chat" | "docs" | "conflicts" | "note";
-type ComplaintView = "transfer" | SpecialtySnapshotId;
+export type ComplaintView = "transfer" | SpecialtySnapshotId;
 
 const SPECIALTY_CHIPS: Record<
   SpecialtySnapshotId,
@@ -72,6 +85,37 @@ const SPECIALTY_CHIPS: Record<
   },
 };
 
+// Recommended clinical questions shown in the Chat tab, tailored to the active clinical view.
+const SUGGESTED_QUESTIONS: Record<"chart" | SpecialtySnapshotId, string[]> = {
+  chart: [
+    "Recent med changes?",
+    "Last echo & EF?",
+    "Last troponin?",
+    "Last cath?",
+    "Procedures in last 6 months?",
+    "On blood thinners?",
+    "Last NT-proBNP?",
+    "Active allergies?",
+  ],
+  "chest-pain": [
+    "Recent med changes?",
+    "Last troponin?",
+    "Last NT-proBNP?",
+    "Last echo & EF?",
+    "Last cath?",
+    "Procedures in last 6 months?",
+    "On blood thinners?",
+  ],
+  "elderly-fall": [
+    "On blood thinners?",
+    "Beers Criteria meds?",
+    "Prior hip/knee replacement?",
+    "PT & OT notes?",
+  ],
+  obgyn: ["Blood type & Rh?", "Last TVUS?", "LMP & hemoglobin?", "Pap & STI results?"],
+  pediatrics: ["Vaccines due?", "Prior X-rays?", "Weight & allergies?"],
+};
+
 const QUICK_CHIPS: { label: string; action: QuickAction; prompt: string; alert?: boolean }[] = [
   { label: "Problems", action: "problems", prompt: "Summarize active problems and diagnoses" },
   { label: "Meds", action: "meds", prompt: "Summarize active medications and flag dose changes" },
@@ -87,26 +131,108 @@ const QUICK_CHIPS: { label: string; action: QuickAction; prompt: string; alert?:
   { label: "Transfer Note", action: "transfer_note", prompt: "Draft a clinician transfer summary note" },
 ];
 
+
+function ProviderCites({
+  cites,
+  activeItemId,
+  onCite,
+}: {
+  cites: ProviderCitation[];
+  activeItemId: string | null | undefined;
+  onCite: (id: string) => void;
+}) {
+  if (cites.length === 0) return null;
+  return (
+    <span className="pv-cites">
+      {cites.map((c) => (
+        <button
+          key={c.itemId}
+          type="button"
+          className={`cw-cite-pill pv-pill ${c.itemId.startsWith("ocr-") ? "ocr-pill" : ""} ${activeItemId === c.itemId ? "active" : ""}`}
+          onClick={() => onCite(c.itemId)}
+          title="Verify source"
+        >
+          {c.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Provider-first answer: bold clinical headline + short date, crisp lines, compact cited rows. */
+function ProviderAnswer({
+  view,
+  activeItemId,
+  onCite,
+}: {
+  view: ProviderAnswerView;
+  activeItemId: string | null | undefined;
+  onCite: (id: string) => void;
+}) {
+  const rows = view.rows ?? [];
+  return (
+    <div className={`pv-answer pv-tone-${view.tone ?? "default"}`} data-testid="provider-answer">
+      <div className="pv-head">
+        <strong className="pv-headline">{view.headline}</strong>
+        {view.flag && <span className={`pv-flag pv-flag-${view.flag.toLowerCase()}`}>{view.flag}</span>}
+        {view.date && <span className="pv-date">· {view.date}</span>}
+        {view.qualifier && <span className="pv-qual">({view.qualifier})</span>}
+        <ProviderCites cites={view.citations} activeItemId={activeItemId} onCite={onCite} />
+      </div>
+      {(view.lines ?? []).map((line, i) => (
+        <div key={i} className="pv-line">
+          {line}
+        </div>
+      ))}
+      {rows.length > 0 && (
+        <ul className="pv-rows">
+          {rows.map((r, i) => (
+            <li key={i} className="pv-row">
+              <div className="pv-row-main">
+                {r.badge && <span className={`pv-badge pv-badge-${r.badge.toLowerCase()}`}>{r.badge}</span>}
+                <span className="pv-row-title">{r.title}</span>
+                {r.date && <span className="pv-date">· {r.date}</span>}
+                <ProviderCites cites={r.citations} activeItemId={activeItemId} onCite={onCite} />
+              </div>
+              {r.detail && <div className="pv-row-detail">{r.detail}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function ClinicalWorkspace({
   patients,
   initialProviderLabel,
   chestPainSnapshot,
   specialtySnapshots,
+  initialPatientName,
+  initialView,
 }: {
   patients: PatientClinicalContext[];
   initialProviderLabel: string;
   chestPainSnapshot?: ClinicalSnapshot;
   specialtySnapshots?: SpecialtySnapshotSuite;
+  /** EHR embed: preselect the chart patient by display-name prefix. */
+  initialPatientName?: string;
+  /** EHR embed: open on a given clinical view. */
+  initialView?: ComplaintView;
 }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string>(
-    patients[0]?.patientId ?? "",
+    (initialPatientName
+      ? patients.find((p) => p.displayName.startsWith(initialPatientName))?.patientId
+      : undefined) ??
+      patients[0]?.patientId ??
+      "",
   );
   const [ocrByPatient, setOcrByPatient] = useState<Record<string, OcrDocument>>({});
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const resolvedChestPain = specialtySnapshots?.["chest-pain"] ?? chestPainSnapshot;
   const hasSnapshots = Boolean(specialtySnapshots || resolvedChestPain);
   const [complaintView, setComplaintView] = useState<ComplaintView>(
-    hasSnapshots ? "chest-pain" : "transfer",
+    initialView ?? (hasSnapshots ? "chest-pain" : "transfer"),
   );
   const [snapshotVerifyId, setSnapshotVerifyId] = useState<string | null>(null);
   const snapshotProvRef = useRef<HTMLDivElement | null>(null);
@@ -302,25 +428,71 @@ export function ClinicalWorkspace({
     setMessages((prev) => [...prev, userMsg]);
     setInputText("");
     setChatBusy(true);
+    const streamId = `s-${msgSeqRef.current++}`;
     try {
       const res = await fetch("/api/sidebar-chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           question: question.trim(),
           action,
           context: activeContext,
+          stream: true,
           ...(snapshot ? { snapshot } : {}),
         }),
       });
-      const data = (await res.json()) as {
-        answer?: string;
-        bullets?: CitedBullet[];
-        citations?: { itemId: string; label: string }[];
-        provider?: { label: string };
-        error?: string;
-      };
-      if (!res.ok || !data.answer) {
+      const isSse = (res.headers.get("content-type") ?? "").includes("text/event-stream");
+      let data: SidebarChatPayload;
+      if (res.ok && isSse && res.body) {
+        // Progressive SSE: show live text as deltas arrive, then swap in the structured final answer.
+        let streamed = "";
+        let finalData: SidebarChatPayload | null = null;
+        let streamError: string | null = null;
+        const upsert = (text: string) =>
+          setMessages((prev) => {
+            const msg: ChatMessage = { id: streamId, role: "assistant", text, streaming: true };
+            return prev.some((m) => m.id === streamId)
+              ? prev.map((m) => (m.id === streamId ? msg : m))
+              : [...prev, msg];
+          });
+        const parser = createSseParser((event, payload) => {
+          const p = payload as SidebarChatPayload & { text?: string };
+          if (event === "delta" && typeof p.text === "string") {
+            streamed += p.text;
+            upsert(streamed);
+          } else if (event === "done") {
+            finalData = p;
+          } else if (event === "error") {
+            streamError = p.error ?? "stream error";
+          }
+        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parser.push(decoder.decode(value, { stream: true }));
+        }
+        parser.end();
+        setMessages((prev) => prev.filter((m) => m.id !== streamId));
+        if (!finalData) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `e-${msgSeqRef.current++}`,
+              role: "assistant",
+              text: streamError ?? "Unable to answer right now. Try again in a moment.",
+            },
+          ]);
+          return;
+        }
+        data = finalData;
+      } else {
+        // Fallback: plain JSON response (older servers or streaming disabled).
+        data = (await res.json()) as SidebarChatPayload;
+        if (!res.ok) data = { error: data.error };
+      }
+      if (!data.answer) {
         setMessages((prev) => [
           ...prev,
           {
@@ -331,20 +503,22 @@ export function ClinicalWorkspace({
         ]);
         return;
       }
-      if (data.provider?.label) setProviderLabel(data.provider.label);
+      const finalAnswer = data;
+      if (finalAnswer.provider?.label) setProviderLabel(finalAnswer.provider.label);
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${msgSeqRef.current++}`,
           role: "assistant",
-          text: data.answer!,
-          bullets: data.bullets ?? [],
-          citations: data.citations ?? [],
+          text: finalAnswer.answer!,
+          bullets: finalAnswer.bullets ?? [],
+          citations: finalAnswer.citations ?? [],
+          view: finalAnswer.view,
         },
       ]);
     } catch {
       setMessages((prev) => [
-        ...prev,
+        ...prev.filter((m) => m.id !== streamId),
         {
           id: `e-${msgSeqRef.current++}`,
           role: "assistant",
@@ -898,6 +1072,26 @@ export function ClinicalWorkspace({
             </button>
           </div>
 
+          {activeTab === "chat" && (
+            <div className="ev-suggested" aria-label="Suggested questions" data-testid="suggested-questions">
+              <div className="ev-suggested-label">Suggested questions</div>
+              <div className="ev-suggested-chips">
+                {SUGGESTED_QUESTIONS[activeSpecialty ?? "chart"].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={chatBusy}
+                    className="ev-chip ev-suggested-chip"
+                    data-testid="suggested-question"
+                    onClick={() => void sendQuestion(q, "free_text", activeSpecialty)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="ev-chips" aria-label="Quick clinical summary chips">
             {activeSpecialty && (() => {
               const chip = SPECIALTY_CHIPS[activeSpecialty];
@@ -936,8 +1130,19 @@ export function ClinicalWorkspace({
                     key={m.id}
                     className={`ev-msg ${m.role === "user" ? "ev-msg-user" : "ev-msg-ai"}`}
                   >
-                    <div>{m.text}</div>
-                    {m.bullets && m.bullets.length > 0 && (
+                    {m.view ? (
+                      <ProviderAnswer
+                        view={m.view}
+                        activeItemId={activeItemId ?? snapshotVerifyId}
+                        onCite={openProvenance}
+                      />
+                    ) : (
+                      <div className={m.streaming ? "ev-stream-live" : undefined} data-streaming={m.streaming ? "true" : undefined}>
+                        {m.text}
+                        {m.streaming && <span className="ev-stream-caret" aria-hidden="true" />}
+                      </div>
+                    )}
+                    {!m.view && m.bullets && m.bullets.length > 0 && (
                       <ul className="ev-bullets">
                         {m.bullets.map((b, idx) => (
                           <li key={idx} className="ev-bullet-li">

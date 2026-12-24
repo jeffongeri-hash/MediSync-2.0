@@ -189,7 +189,7 @@ export function extractClinicalItemsFromCanonical(
       });
     } else if (
       (row.resourceType === "MedicationRequest" || row.resourceType === "MedicationStatement") &&
-      counts.medication < 12
+      counts.medication < 30
     ) {
       const title =
         codingDisplay(res.medicationCodeableConcept) ??
@@ -197,8 +197,24 @@ export function extractClinicalItemsFromCanonical(
           ? String((res.medicationReference as FhirRecord).display ?? "Medication")
           : "Medication");
       const status = typeof res.status === "string" ? res.status.toLowerCase() : "active";
-      const date =
-        typeof res.authoredOn === "string" ? res.authoredOn.slice(0, 10) : undefined;
+      const period = res.effectivePeriod as FhirRecord | undefined;
+      const rawMedDate =
+        typeof res.authoredOn === "string"
+          ? res.authoredOn
+          : typeof res.effectiveDateTime === "string"
+            ? res.effectiveDateTime
+            : period && typeof period.start === "string"
+              ? period.start
+              : typeof res.dateAsserted === "string"
+                ? res.dateAsserted
+                : undefined;
+      const date = rawMedDate ? rawMedDate.slice(0, 10) : undefined;
+      const noteText = Array.isArray(res.note)
+        ? (res.note as FhirRecord[]).map((n) => (typeof n.text === "string" ? n.text : "")).filter(Boolean).join(" ")
+        : "";
+      const dosage = Array.isArray(res.dosageInstruction) ? res.dosageInstruction[0] : undefined;
+      const sig = dosage && typeof dosage === "object" && typeof (dosage as FhirRecord).text === "string" ? ((dosage as FhirRecord).text as string) : "";
+      const changeText = [noteText, sig].filter(Boolean).join(" · ") || undefined;
       const parsed = extractDrugAndDose(title);
       counts.medication += 1;
       items.push({
@@ -210,6 +226,7 @@ export function extractClinicalItemsFromCanonical(
         drugName: parsed.drugName,
         doseMg: parsed.doseMg,
         doseText: parsed.doseText,
+        valueText: changeText,
         status,
         date,
         provenance: {
@@ -239,7 +256,7 @@ export function extractClinicalItemsFromCanonical(
           snippet: compactSnippet(res),
         },
       });
-    } else if (row.resourceType === "Observation" && counts.lab < 10) {
+    } else if (row.resourceType === "Observation" && counts.lab < 40) {
       const title = codingDisplay(res.code) ?? "Observation";
       let valueText: string | undefined;
       if (res.valueQuantity && typeof res.valueQuantity === "object") {
@@ -253,9 +270,11 @@ export function extractClinicalItemsFromCanonical(
         valueText = codingDisplay(res.valueCodeableConcept) ?? undefined;
       }
       if (!valueText) continue;
+      const interp = Array.isArray(res.interpretation) ? codingDisplay(res.interpretation[0]) : null;
+      if (interp && !/normal/i.test(interp)) valueText = `${valueText} (${interp.toUpperCase()})`;
       const date =
         typeof res.effectiveDateTime === "string"
-          ? res.effectiveDateTime.slice(0, 10)
+          ? res.effectiveDateTime.slice(0, 19)
           : undefined;
       counts.lab += 1;
       items.push({
@@ -276,6 +295,50 @@ export function extractClinicalItemsFromCanonical(
         },
       });
     }
+  }
+
+  // Second pass: procedures and diagnostic reports (echo, cath, imaging, surgeries) for suggested questions.
+  for (const row of rows) {
+    const res = ((row.mapped ?? row.resource) as FhirRecord | null) ?? null;
+    if (!res || typeof res !== "object") continue;
+    if (row.resourceType !== "Procedure" && row.resourceType !== "DiagnosticReport") continue;
+    if (counts.document >= 80) break;
+    const title =
+      codingDisplay(res.code) ??
+      (row.resourceType === "Procedure" ? "Procedure" : "Diagnostic report");
+    const period = res.performedPeriod as FhirRecord | undefined;
+    const rawDate =
+      typeof res.performedDateTime === "string"
+        ? res.performedDateTime
+        : period && typeof period.start === "string"
+          ? period.start
+          : typeof res.effectiveDateTime === "string"
+            ? res.effectiveDateTime
+            : typeof res.issued === "string"
+              ? res.issued
+              : undefined;
+    const procNote = Array.isArray(res.note)
+      ? (res.note as FhirRecord[]).map((n) => (typeof n.text === "string" ? n.text : "")).filter(Boolean).join(" ")
+      : "";
+    const conclusion = typeof res.conclusion === "string" ? res.conclusion : procNote || undefined;
+    counts.document += 1;
+    items.push({
+      id: `fhir-doc-${counts.document}`,
+      citationLabel: `${row.resourceType === "Procedure" ? "Procedure" : "Report"}: ${shortPillTitle(title, 22)}`,
+      category: "document",
+      source: "fhir",
+      title,
+      valueText: conclusion,
+      date: rawDate ? rawDate.slice(0, 10) : undefined,
+      status: typeof res.status === "string" ? res.status : undefined,
+      provenance: {
+        kind: "fhir",
+        resourceType: row.resourceType,
+        fhirId: row.fhirId,
+        sourcePath: row.sourcePath ?? undefined,
+        snippet: compactSnippet(res),
+      },
+    });
   }
 
   return items;
@@ -301,11 +364,19 @@ export async function loadDemoClinicalContexts(
         where: {
           duplicateOfId: null,
           resourceType: {
-            in: ["Condition", "MedicationRequest", "MedicationStatement", "AllergyIntolerance", "Observation"],
+            in: [
+              "Condition",
+              "MedicationRequest",
+              "MedicationStatement",
+              "AllergyIntolerance",
+              "Observation",
+              "Procedure",
+              "DiagnosticReport",
+            ],
           },
         },
         orderBy: { sourceDate: "desc" },
-        take: 60,
+        take: 400,
         select: {
           id: true,
           resourceType: true,

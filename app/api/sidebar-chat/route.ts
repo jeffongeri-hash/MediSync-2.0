@@ -1,10 +1,18 @@
 // POST /api/sidebar-chat: Grounded clinical AI Q&A over a patient's FHIR bundle + OCR document.
 // Routes to OpenAI-compatible LLM (MEDISYNC_LLM_BASE_URL), Anthropic Claude (ANTHROPIC_API_KEY),
 // or the deterministic grounded clinical engine fallback. Never logs or exposes API keys.
+// Streaming: stream:true (or Accept: text/event-stream) returns SSE events meta -> delta* -> done | error.
+// mode: "auto" (hybrid, default) | "fhir" (deterministic only) | "llm" (LLM only).
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { guarded } from "@/http";
 import { runClinicalSidebarChat, type QuickAction } from "@/lib/clinical-ai";
+import {
+  encodeSse,
+  runSidebarChatWithMode,
+  streamSidebarChat,
+  type SidebarChatMode,
+} from "@/lib/clinical-stream";
 import type { PatientClinicalContext } from "@/lib/clinical-chart";
 import { detectClinicalConflicts } from "@/lib/clinical-conflicts";
 import { demoMode } from "@/security/roles";
@@ -83,6 +91,10 @@ const bodySchema = z.object({
     .optional(),
   context: contextSchema,
   snapshot: z.enum(["chest-pain", "elderly-fall", "obgyn", "pediatrics"]).optional(),
+  /** Request Server-Sent Events streaming (or send Accept: text/event-stream). */
+  stream: z.boolean().optional(),
+  /** Benchmark/override routing: auto = hybrid two-tier, fhir = deterministic only, llm = LLM only. */
+  mode: z.enum(["auto", "fhir", "llm"]).optional(),
 });
 
 export const POST = guarded("POST /api/sidebar-chat", async (request: NextRequest) => {
@@ -104,6 +116,57 @@ export const POST = guarded("POST /api/sidebar-chat", async (request: NextReques
     ocrItems: context.ocrDocument?.extractedItems ?? [],
     destinationItems: context.destinationItems ?? [],
   });
+
+  const mode = parsed.data.mode as SidebarChatMode | undefined;
+  const wantsStream =
+    parsed.data.stream === true || (request.headers.get("accept") ?? "").includes("text/event-stream");
+
+  if (wantsStream) {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          for await (const ev of streamSidebarChat({
+            question: parsed.data.question,
+            context,
+            conflicts,
+            action: parsed.data.action as QuickAction | undefined,
+            snapshot: parsed.data.snapshot,
+            mode,
+            signal: request.signal,
+          })) {
+            controller.enqueue(encoder.encode(encodeSse(ev)));
+          }
+        } catch {
+          controller.enqueue(encoder.encode(encodeSse({ event: "error", data: { error: "stream failed" } })));
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  }
+
+  if (mode && mode !== "auto") {
+    // Explicit benchmark override. Default ("auto"/omitted) keeps the original JSON response unchanged.
+    const result = await runSidebarChatWithMode({
+      question: parsed.data.question,
+      context,
+      conflicts,
+      action: parsed.data.action as QuickAction | undefined,
+      snapshot: parsed.data.snapshot,
+      mode,
+    });
+    return Response.json({ ...result, conflicts }, { status: 200 });
+  }
 
   const result = await runClinicalSidebarChat({
     question: parsed.data.question,

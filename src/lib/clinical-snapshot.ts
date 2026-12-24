@@ -1375,6 +1375,38 @@ export function answerChestPainSnapshotQuestion(question: string, s: ClinicalSna
   const asksSurg = /(surg|procedure|operative|cholecyst|hernia|pci)/.test(q);
 
   const asksFullWorkup = /(chest pain workup|workup|snapshot|overview|summar)/.test(q);
+  const asksRecentProcs = /(last|recent|past)\s*(6|six)\s*months/.test(q);
+  const asksMedChanges = /(med(ication)?s?\s*change|changes?\s*(to|in)\s*(the\s*)?(meds|medications)|recent med)/.test(q);
+
+  if (asksRecentProcs) {
+    const since = "2026-06-23";
+    const procs = s.surgeries.filter((x) => x.date >= since && x.date <= "2026-12-23");
+    const bullets: SnapshotAnswer["bullets"] = procs.map((x) => ({
+      text: x.date.slice(0, 10) + " — " + x.name + " — source: " + x.evidence.sourceEhr,
+      citations: cite(x.evidence),
+    }));
+    if (s.cardiacCath.date && s.cardiacCath.date >= since && !procs.some((x) => /cath/i.test(x.name))) {
+      bullets.push(reportBullet(s.cardiacCath));
+    }
+    if (bullets.length === 0) {
+      const b = surgeryBullet(s);
+      bullets.push({ text: "No procedures dated " + since + " or later. " + b.text, citations: b.citations });
+    }
+    return {
+      answer: "Procedures in the last 6 months (since " + since + ") for " + who + ":",
+      bullets,
+      citations: dedupe(bullets.flatMap((b) => b.citations)),
+    };
+  }
+
+  if (asksMedChanges) {
+    const bullets = thinnerBullets(s);
+    return {
+      answer: "Recent medication changes for " + who + " (blood thinners and cardiac meds on the reconciled list):",
+      bullets: bullets.length ? bullets : [{ text: "No recent medication changes documented.", citations: [] }],
+      citations: dedupe(bullets.flatMap((b) => b.citations)),
+    };
+  }
 
   if (asksFullWorkup) {
     bullets = fullWorkupBullets(s);
