@@ -5,6 +5,19 @@ A SMART on FHIR app that transfers patient records between EHRs and reconciles o
 provider must accept each one before anything is kept. **Synthetic data only** (Synthea fixtures
 and local mock EHRs).
 
+## Progress Roadmap & Fine-Tuned LLMs
+
+Living tracker: [MediSync 2.0 Roadmap & Fine-Tuned LLM Hub](https://cursor.com/canvas/store-dd38cc86-1422-4d1b-9ebf-34addab63095/0a455bdf-9c17-4925-830d-7b35efbf2753)
+
+| Model | Private Hugging Face repo |
+| --- | --- |
+| MedGemma 1.5 4B (v1) | `@jomedisync/medisync-medgemma15-4b-qlora` |
+| MedGemma 1.5 4B (v2) | `@jomedisync/medisync-medgemma15-4b-v2-qlora` |
+| Llama3-Med42-8B | `@jomedisync/medisync-med42-8b-qlora` |
+| II-Medical-8B | `@jomedisync/medisync-ii-medical-8b-qlora` |
+
+Architecture: [`docs/PRODUCTION_EHR_LLM_ARCHITECTURE.md`](docs/PRODUCTION_EHR_LLM_ARCHITECTURE.md). Shootout: [`docs/reports/fhir-vs-3llms-shootout.md`](docs/reports/fhir-vs-3llms-shootout.md).
+
 Status: Phases 0 through 7 are in this tree. See `docs/BUILD_PLAN.md` for the gates and
 `docs/SECURITY.md` for the security checklist.
 

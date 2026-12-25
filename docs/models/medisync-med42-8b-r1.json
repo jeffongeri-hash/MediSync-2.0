@@ -1,0 +1,35 @@
+{
+  "round": 1,
+  "recordedAt": "2026-12-24T14:16:00-06:00",
+  "baseModel": "m42-health/Llama3-Med42-8B",
+  "modelRepo": "jomedisync/medisync-med42-8b-qlora",
+  "modelUrl": "https://huggingface.co/jomedisync/medisync-med42-8b-qlora",
+  "resultsDataset": "jomedisync/medisync-medgemma15-lab",
+  "resultsPath": "results/med42-8b/",
+  "hardware": "l4x1 (24GB L4)",
+  "precision": "bf16 (16.1 GB merged + adapter/)",
+  "evalSampleSize": 200,
+  "evalErrors": 0,
+  "metrics": {
+    "groundingPct": 98.9,
+    "citationValidityPct": 99.3,
+    "citationRecallPct": 99.2,
+    "answerAccuracyPct": 98.5,
+    "recommendedQaAccuracyPct": 94.0,
+    "conflictRecallPct": 98.2,
+    "abstentionAccuracyPct": 87.5,
+    "hallucinationRatePct": 2.5,
+    "ttftMs": { "p50": 396.5, "p95": 945.9 },
+    "totalLatencyMs": { "p50": 15352.7, "p95": 26135.3 },
+    "over12sSidebarTimeoutCount": 117
+  },
+  "vllmExtraArgs": [
+    "--enable-prefix-caching",
+    "--override-generation-config",
+    "{\"eos_token_id\": [128001, 128009]}"
+  ],
+  "sidebarIntegrationEnv": {
+    "MEDISYNC_LLM_BASE_URL": "http://<vllm-host>:8000/v1",
+    "MEDISYNC_LLM_MODEL": "jomedisync/medisync-med42-8b-qlora"
+  }
+}

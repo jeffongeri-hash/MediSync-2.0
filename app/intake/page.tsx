@@ -123,18 +123,26 @@ export default async function IntakePage({
           </button>
         </form>
       ) : (
-        <p className="notice">Uploading a record needs the provider role. You can still read the review queue.</p>
+        <p className="notice">
+          Uploading a record needs the provider role. You can still read the review queue.
+        </p>
       )}
 
       {canUpload ? (
         <form action={pullBulkExport} className="upload-form">
           <h2>Pull a Bulk Data $export</h2>
           <p className="section-lede">
-            Kick off Patient/$export on a loopback FHIR server, or on an allowlisted HTTPS host, then ingest the NDJSON.
-            A remote host is refused.
+            Kick off Patient/$export on a loopback FHIR server, or on an allowlisted HTTPS host,
+            then ingest the NDJSON. A remote host is refused.
           </p>
           <label htmlFor="baseUrl">FHIR base URL</label>
-          <input id="baseUrl" name="baseUrl" type="url" required placeholder="http://127.0.0.1:4010/fhir" />
+          <input
+            id="baseUrl"
+            name="baseUrl"
+            type="url"
+            required
+            placeholder="http://127.0.0.1:4010/fhir"
+          />
           <button className="button" type="submit">
             Pull $export
           </button>
@@ -171,7 +179,11 @@ export default async function IntakePage({
                 <tbody>
                   {source.mappingIssues.map((issue) => (
                     <tr key={issue.id}>
-                      <td>{issue.severity}</td>
+                      <td>
+                        <span className={`pill pill-sev pill-sev-${issue.severity.toLowerCase()}`}>
+                          {issue.severity}
+                        </span>
+                      </td>
                       <td className="mono">{issue.code}</td>
                       <td className="wrap">
                         {issue.message}

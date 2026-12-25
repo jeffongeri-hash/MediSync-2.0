@@ -104,17 +104,47 @@ export default async function ReviewPage({
         <p>Open MediSync from your EHR to review findings.</p>
       ) : (
         <>
-          <p>
-            {open.toLocaleString("en-US")} open · {counts.ERROR.toLocaleString("en-US")} errors ·{" "}
-            {counts.WARNING.toLocaleString("en-US")} warnings ·{" "}
-            {counts.INFO.toLocaleString("en-US")} info
-          </p>
-          <p className="pick">
-            <Link href="/review">All</Link>
-            <Link href="/review?severity=ERROR">Errors</Link>
-            <Link href="/review?severity=WARNING">Warnings</Link>
-            <Link href="/review?severity=INFO">Info</Link>
-          </p>
+          <ol className="stats" aria-label="Open findings">
+            <li className="stat">
+              <span className="stat-value">{open.toLocaleString("en-US")}</span>
+              <span className="stat-label">Open</span>
+            </li>
+            <li className="stat stat-warn">
+              <span className="stat-value">{counts.ERROR.toLocaleString("en-US")}</span>
+              <span className="stat-label">Errors</span>
+            </li>
+            <li className="stat">
+              <span className="stat-value">{counts.WARNING.toLocaleString("en-US")}</span>
+              <span className="stat-label">Warnings</span>
+            </li>
+            <li className="stat stat-metric">
+              <span className="stat-value">{counts.INFO.toLocaleString("en-US")}</span>
+              <span className="stat-label">Info</span>
+            </li>
+          </ol>
+          <nav className="filters" aria-label="Filter by severity">
+            <Link href="/review" aria-current={severity.success ? undefined : "page"}>
+              All
+            </Link>
+            <Link
+              href="/review?severity=ERROR"
+              aria-current={severity.success && severity.data === "ERROR" ? "page" : undefined}
+            >
+              Errors
+            </Link>
+            <Link
+              href="/review?severity=WARNING"
+              aria-current={severity.success && severity.data === "WARNING" ? "page" : undefined}
+            >
+              Warnings
+            </Link>
+            <Link
+              href="/review?severity=INFO"
+              aria-current={severity.success && severity.data === "INFO" ? "page" : undefined}
+            >
+              Info
+            </Link>
+          </nav>
           {!canClose ? (
             <p className="notice">
               You can read this queue. Closing an item needs the provider role.
@@ -137,7 +167,11 @@ export default async function ReviewPage({
                 <tbody>
                   {issues.map((issue) => (
                     <tr key={issue.id}>
-                      <td>{issue.severity}</td>
+                      <td>
+                        <span className={`pill pill-sev pill-sev-${issue.severity.toLowerCase()}`}>
+                          {issue.severity}
+                        </span>
+                      </td>
                       <td className="wrap">
                         <span className="mono">{issue.code}</span> {issue.message}
                         {issue.path ? <span className="fine"> {issue.path}</span> : null}

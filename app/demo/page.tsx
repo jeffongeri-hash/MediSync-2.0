@@ -4,6 +4,10 @@ import { getDb } from "@/db";
 import { getDemoData } from "@/demo/data";
 import { PHASE1_COLUMNS, ageOn, formatBytes, phase1Counts, shortHash } from "@/demo/format";
 import { demoMode } from "@/security/roles";
+import { resolveClinicalAiProvider } from "@/lib/clinical-ai";
+import { loadDemoClinicalContexts } from "@/lib/clinical-chart";
+import { ClinicalWorkspace } from "./clinical-workspace";
+import { buildAllSpecialtySnapshots } from "@/lib/clinical-snapshot";
 import { TransferSection } from "./transfer";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +33,12 @@ export default async function DemoPage({
 }) {
   if (!demoMode()) notFound();
   const query = await searchParams;
-  const data = await getDemoData(getDb(), "demo:viewer");
+  const db = getDb();
+  const [data, clinicalContexts] = await Promise.all([
+    getDemoData(db, "demo:viewer"),
+    loadDemoClinicalContexts(db),
+  ]);
+  const aiProvider = resolveClinicalAiProvider();
   const now = new Date();
   const { counts } = data;
 
@@ -83,6 +92,18 @@ export default async function DemoPage({
         <p className="fine">Rendered {dateTime(now)} from the MediSync database.</p>
       </header>
 
+      <ClinicalWorkspace
+        patients={clinicalContexts}
+        initialProviderLabel={aiProvider.label}
+        specialtySnapshots={buildAllSpecialtySnapshots()}
+      />
+
+      <TransferSection
+        db={getDb()}
+        patients={data.patients.map((p) => ({ id: p.id, displayName: p.displayName }))}
+        query={query}
+      />
+
       <section aria-labelledby="tables-h">
         <h2 id="tables-h">Pipeline tables</h2>
         <ol className="stats">
@@ -96,12 +117,6 @@ export default async function DemoPage({
         </ol>
       </section>
 
-      <TransferSection
-        db={getDb()}
-        patients={data.patients.map((p) => ({ id: p.id, displayName: p.displayName }))}
-        query={query}
-      />
-
       <section aria-labelledby="patients-h">
         <h2 id="patients-h">Patients and what their FHIR bundles hold</h2>
         <p className="section-lede">
@@ -109,7 +124,7 @@ export default async function DemoPage({
           Synthea also emits billing resources (Claim, ExplanationOfBenefit), which are counted in
           the entry total.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} aria-label="Patients and what their FHIR bundles hold">
           <table className="ledger">
             <thead>
               <tr>
@@ -221,7 +236,7 @@ export default async function DemoPage({
           Opening this page wrote one READ per patient. The table refuses UPDATE and DELETE at the
           database level.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} aria-label="Audit log, latest 12">
           <table className="ledger audit">
             <thead>
               <tr>
