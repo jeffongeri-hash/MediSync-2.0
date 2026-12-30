@@ -8,7 +8,55 @@ import type { ReconRow } from "@/reconcile/rows";
 import { RECONCILE_SOURCE } from "@/reconcile/run";
 import { allows, Role } from "@/security/roles";
 import { patientAccess } from "@/smart/next";
+import { clinicianLabel, type RuleFlag } from "@/reconcile/build";
+import { day } from "@/reconcile/rows";
+import { Submit } from "../../../../app-motion";
+import { AppShell, humanize, Notice, PageHead, severityTone } from "../../../../app-shell";
+import { StatusPill } from "../../../../site-icons";
 import { decide } from "../../../actions";
+import { JsonEditor, NoteField } from "./editor";
+
+function Context({ title, row, side }: { title: string; row: ReconRow | null; side: string }) {
+  const facts = row
+    ? (
+        [
+          ["Status", row.status],
+          [row.family === "medication" ? "Start" : "Onset", day(row.start)],
+          ["End", day(row.end)],
+          ["Dose", row.dose],
+          ["Directions", row.dosageText],
+          ["Criticality", row.criticality],
+          [
+            "Reactions",
+            row.reactions
+              .map((r) => (r.severity ? `${r.manifestation} (${r.severity})` : r.manifestation))
+              .join("; "),
+          ],
+          ["Code", row.code],
+        ] as [string, string | null][]
+      ).filter(([, v]) => Boolean(v))
+    : [];
+  return (
+    <div className="au-context au-rise" data-side={side}>
+      <p className="au-label">{title}</p>
+      {row ? (
+        <>
+          <p className="au-row-title">{row.display}</p>
+          <dl className="au-facts">
+            {facts.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : (
+        <p className="au-sub">Not in this record</p>
+      )}
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "MediSync Reconcile · Edit" };
@@ -60,52 +108,76 @@ export default async function EditItemPage({
     2,
   );
 
+  const current = item.current as unknown as ReconRow | null;
+  const incoming = item.incoming as unknown as ReconRow | null;
+  const flags = (item.flags ?? []) as unknown as RuleFlag[];
+  const back = `/reconcile/${patientId}#item-${item.ordinal}`;
+
   return (
-    <main className="page">
-      <header className="masthead">
-        <p className="eyebrow">
-          <Link href={`/reconcile/${patientId}#item-${item.ordinal}`}>Back to reconciliation</Link>
-        </p>
-        <h1>Edit: {shown.display}</h1>
-        <p className="lede">
-          Change the {shown.resourceType} below and save. The copy must pass the same FHIR R4 checks
-          as ingested records. It is saved as your decision on this line, not written to the chart.
-        </p>
-      </header>
-      {error ? <p className="notice">{error}</p> : null}
-      {allows(access.role, Role.PROVIDER) ? (
-      <form action={decide}>
-        <input type="hidden" name="patientId" value={patientId} />
-        <input type="hidden" name="runId" value={item.run.id} />
-        <input type="hidden" name="itemId" value={itemId} />
-        <input type="hidden" name="anchor" value={`item-${item.ordinal}`} />
-        <input type="hidden" name="action" value="EDIT" />
-        <label htmlFor="edited" className="stat-label">
-          {shown.resourceType} JSON
-        </label>
-        <textarea
-          id="edited"
-          name="edited"
-          className="edit-json"
-          defaultValue={draft}
-          spellCheck={false}
-        />
-        <p>
-          <label htmlFor="note" className="stat-label">
-            Note (optional)
-          </label>
-          <br />
-          <input id="note" name="note" maxLength={500} size={60} />
-        </p>
-        <button className="button" type="submit">
-          Save edited copy
-        </button>
-      </form>
-      ) : (
-        <p className="notice">
-          You can read this line. Saving an edited copy needs the provider role.
-        </p>
-      )}
-    </main>
+    <AppShell route={access.session ? "smart" : "reconcile"}>
+      <PageHead
+        back={{ href: back, label: "Back to reconciliation" }}
+        title={`Edit: ${shown.display}`}
+        lede={
+          <>
+            Change the {shown.resourceType} below and save. The copy must pass the same FHIR R4
+            checks as ingested records. It is saved as your decision on this line, not written to
+            the chart.
+          </>
+        }
+        meta={
+          <>
+            <StatusPill tone="neutral">
+              {clinicianLabel({ match: item.match, current, incoming })}
+            </StatusPill>
+            <span className="au-code">{shown.resourceType}</span>
+          </>
+        }
+      />
+      {error ? <Notice>{error}</Notice> : null}
+      <div className="au-edit-grid">
+        <div className="au-edit-context">
+          <Context title="Current chart" row={current} side="current" />
+          <Context title="Incoming (outside record)" row={incoming} side="incoming" />
+          {flags.length > 0 ? (
+            <ul className="au-flags">
+              {flags.map((f, i) => (
+                <li key={i} className="au-flag" data-tone={severityTone(f.severity)}>
+                  <span
+                    className="au-dot"
+                    data-tone={severityTone(f.severity)}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>{humanize(f.code)}</strong> {f.message}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        {allows(access.role, Role.PROVIDER) ? (
+          <form action={decide} className="au-edit-form">
+            <input type="hidden" name="patientId" value={patientId} />
+            <input type="hidden" name="runId" value={item.run.id} />
+            <input type="hidden" name="itemId" value={itemId} />
+            <input type="hidden" name="anchor" value={`item-${item.ordinal}`} />
+            <input type="hidden" name="action" value="EDIT" />
+            <JsonEditor draft={draft} resourceType={shown.resourceType} />
+            <NoteField />
+            <div className="au-actions">
+              <Submit>Save edited copy</Submit>
+              <Link className="au-btn" data-variant="ghost" href={back}>
+                Cancel
+              </Link>
+            </div>
+          </form>
+        ) : (
+          <Notice tone="info">
+            You can read this line. Saving an edited copy needs the provider role.
+          </Notice>
+        )}
+      </div>
+    </AppShell>
   );
 }
