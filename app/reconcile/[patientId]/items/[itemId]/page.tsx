@@ -163,7 +163,7 @@ export default async function EditItemPage({
             <input type="hidden" name="itemId" value={itemId} />
             <input type="hidden" name="anchor" value={`item-${item.ordinal}`} />
             <input type="hidden" name="action" value="EDIT" />
-            <JsonEditor draft={draft} resourceType={shown.resourceType} />
+            <JsonEditor key={draft} draft={draft} resourceType={shown.resourceType} />
             <NoteField />
             <div className="au-actions">
               <Submit>Save edited copy</Submit>

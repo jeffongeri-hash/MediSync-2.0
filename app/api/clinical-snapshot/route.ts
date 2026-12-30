@@ -6,6 +6,8 @@
 //        &question=<optional Q&A, answered in the provider-first layout>
 // Synthetic data only.
 import type { NextRequest } from "next/server";
+import { auditDemoChartReads } from "../../demo/load-workspace";
+import { getDb } from "@/db";
 import { guarded } from "@/http";
 import { answerSpecialtySnapshotQuestion, type SpecialtySnapshotId } from "@/lib/clinical-snapshot";
 import { loadLiveSpecialtySuite, SPECIALTY_IDS } from "@/lib/clinical-snapshot-live";
@@ -29,6 +31,11 @@ export const GET = guarded("GET /api/clinical-snapshot", async (request: NextReq
   const patients = patient ? Object.fromEntries(ids.map((id) => [id, patient])) : undefined;
 
   const suite = await loadLiveSpecialtySuite({ patients });
+  const charts = await getDb().patient.findMany({
+    where: { sourceSystem: { not: "stress-test" } },
+    select: { id: true },
+  });
+  await auditDemoChartReads(charts.map((p) => p.id));
   const snapshots = Object.fromEntries(
     ids.map((id) => {
       const loaded = suite[id];
