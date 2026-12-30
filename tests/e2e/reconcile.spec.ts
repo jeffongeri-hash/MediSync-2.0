@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Synthea seed 3 patient with allergies and Medication references (source Patient.id c4a5ef89-...).
-const PATIENT = "Gonzalo160 Wilford267 Hermiston71";
+const PATIENT = "Gonzalo Hermiston";
 
 test("run a reconciliation, review the cited summary, accept a line and save an edited copy", async ({
   page,

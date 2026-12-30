@@ -33,10 +33,10 @@ test("on /demo a provider dry-runs a transfer, approves it, and EHR B receives t
   await page.goto("/demo");
   const section = page.locator("#transfer");
   await expect(section.getByRole("heading", { name: "Transfer between EHRs" })).toBeVisible();
-  await section.getByLabel("Patient").selectOption({ label: "Gonzalo160 Wilford267 Hermiston71" });
+  await section.getByLabel("Patient").selectOption({ label: "Gonzalo Hermiston" });
   await section.getByRole("button", { name: "1. Run dry run" }).click();
 
-  await expect(section.getByRole("heading", { name: /^Dry run for Gonzalo160/ })).toBeVisible();
+  await expect(section.getByRole("heading", { name: /^Dry run for Gonzalo Hermiston/ })).toBeVisible();
   await expect(section.getByTestId("transfer-progress")).toBeVisible();
   await expect(section.getByRole("progressbar", { name: "Condition completeness" })).toBeVisible();
   // The element-level table is collapsed by default.
