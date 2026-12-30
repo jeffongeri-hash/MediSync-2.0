@@ -244,26 +244,80 @@ function pct(arr: number[], p: number) {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
+function buildMarcusVanceContext(): PatientClinicalContext {
+  const item = (
+    id: string,
+    category: ClinicalSourceItem["category"],
+    resourceType: string,
+    title: string,
+    opts: { valueText?: string; status?: string; date?: string; drugName?: string; doseMg?: number; doseText?: string } = {},
+  ): ClinicalSourceItem => ({
+    id,
+    citationLabel: title.slice(0, 32),
+    category,
+    source: "fhir",
+    title,
+    ...opts,
+    provenance: { kind: "fhir", resourceType, fhirId: id, snippet: JSON.stringify({ resourceType, id, title, ...opts }) },
+  });
+  return {
+    patientId: "marcus-vance-synthetic",
+    displayName: "Marcus Vance",
+    mrn: "MARCUS-V",
+    birthDate: "1962-05-14",
+    gender: "male",
+    sourceSystem: "synthea",
+    targetLabel: "OpenEMR / OpenMRS",
+    items: [
+      item("fhir-lab-1", "lab", "Observation", "NT-proBNP [Mass/volume] in Serum or Plasma", { valueText: "1480 pg/mL (HIGH)", status: "final", date: "2026-12-20T09:40:00" }),
+      item("fhir-lab-2", "lab", "Observation", "Creatinine [Mass/volume] in Serum or Plasma", { valueText: "1.1 mg/dL", status: "final", date: "2026-12-20T09:40:00" }),
+      item("fhir-lab-3", "lab", "Observation", "Troponin I.cardiac [Mass/volume] in Serum (hs-TnI)", { valueText: "42 ng/L (HIGH)", status: "final", date: "2026-12-20T09:40:00" }),
+      item("fhir-lab-4", "lab", "Observation", "Troponin I.cardiac [Mass/volume] in Serum (hs-TnI)", { valueText: "18 ng/L", status: "final", date: "2026-12-20T07:40:00" }),
+      item("fhir-prob-1", "problem", "Condition", "Non-ST elevation myocardial infarction (NSTEMI)", { status: "active", date: "2026-12-20" }),
+      item("fhir-med-1", "medication", "MedicationRequest", "Lisinopril 20 mg oral tablet", { valueText: "Increased 2026-11-01 from lisinopril 10 mg to 20 mg for blood pressure and LV remodeling. · Take 1 tablet (20 mg) by mouth daily", status: "active", date: "2026-11-01", drugName: "lisinopril", doseMg: 20, doseText: "20 mg" }),
+      item("fhir-med-2", "medication", "MedicationRequest", "Clopidogrel (Plavix) 75 mg oral tablet", { valueText: "Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily", status: "active", date: "2026-10-09", drugName: "clopidogrel", doseMg: 75, doseText: "75 mg" }),
+      item("fhir-med-3", "medication", "MedicationRequest", "Aspirin 81 mg oral tablet", { valueText: "Started 2026-10-09 after RCA stent. · Take 1 tablet (81 mg) by mouth daily", status: "active", date: "2026-10-09", drugName: "aspirin", doseMg: 81, doseText: "81 mg" }),
+      item("fhir-med-4", "medication", "MedicationRequest", "Atorvastatin 80 mg oral tablet", { valueText: "Intensified 2026-10-09 from atorvastatin 40 mg to 80 mg after PCI. · Take 1 tablet (80 mg) by mouth nightly", status: "active", date: "2026-10-09", drugName: "atorvastatin", doseMg: 80, doseText: "80 mg" }),
+      item("fhir-med-5", "medication", "MedicationRequest", "Apixaban (Eliquis) 5 mg oral tablet", { valueText: "Adjusted 2026-09-02: continued apixaban 5 mg BID for paroxysmal atrial fibrillation; held briefly around PCI. · Take 1 tablet (5 mg) by mouth twice daily (BID)", status: "active", date: "2026-09-02", drugName: "apixaban", doseMg: 5, doseText: "5 mg" }),
+      item("fhir-lab-5", "lab", "Observation", "NT-proBNP [Mass/volume] in Serum or Plasma", { valueText: "620 pg/mL (HIGH)", status: "final", date: "2026-06-18T14:05:00" }),
+      item("fhir-prob-2", "problem", "Condition", "Paroxysmal atrial fibrillation", { status: "active", date: "2026-06-18" }),
+      item("fhir-med-6", "medication", "MedicationRequest", "Metoprolol succinate 50 mg oral tablet", { valueText: "Continued. · Take 1 tablet (50 mg) by mouth daily", status: "active", date: "2025-10-22", drugName: "metoprolol succinate", doseMg: 50, doseText: "50 mg" }),
+      item("fhir-med-7", "medication", "MedicationRequest", "Atorvastatin 40 mg oral tablet", { valueText: "Stopped 2026-10-09 when intensified to 80 mg. · Take 1 tablet (40 mg) by mouth nightly", status: "stopped", date: "2025-10-21", drugName: "atorvastatin", doseMg: 40, doseText: "40 mg" }),
+      item("fhir-prob-3", "problem", "Condition", "Coronary artery disease", { status: "active", date: "2025-10-20" }),
+      item("fhir-prob-4", "problem", "Condition", "Essential hypertension", { status: "active", date: "2018-03-02" }),
+      item("fhir-doc-1", "document", "DiagnosticReport", "Transthoracic echocardiogram (TTE)", { valueText: "LVEF 45% (mildly reduced). Inferior wall hypokinesis. Mild mitral regurgitation. No pericardial effusion.", status: "final", date: "2026-11-12" }),
+      item("fhir-doc-2", "document", "Procedure", "PCI with drug-eluting stent (DES) to proximal RCA", { valueText: "Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization.", status: "completed", date: "2026-10-08" }),
+      item("fhir-doc-3", "document", "DiagnosticReport", "Left heart catheterization with coronary angiography", { valueText: "85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored.", status: "final", date: "2026-10-08" }),
+      item("fhir-doc-4", "document", "Procedure", "Exercise stress ECG (treadmill stress test)", { valueText: "Positive for inducible ischemia: 1.5 mm ST depression in inferior leads at peak exercise.", status: "completed", date: "2026-08-14" }),
+      item("fhir-doc-5", "document", "Procedure", "Laparoscopic cholecystectomy", { status: "completed", date: "2019-04-11" }),
+      item("fhir-allergy-1", "allergy", "AllergyIntolerance", "Penicillin (rash / urticaria)", { status: "active" }),
+    ],
+    destinationItems: [],
+    ocrDocument: null,
+  };
+}
+
 async function main() {
   const base = arg("--base", "http://localhost:3000");
   const repeat = Number(arg("--repeat", "2"));
   const db = getDb();
   const ctxs = await loadDemoClinicalContexts(db);
   const snaps = buildAllSpecialtySnapshots();
-  const marcus = ctxs.find((c) => c.displayName === "Marcus Vance")!;
+  const marcus = ctxs.find((c) => c.displayName.startsWith("Marcus")) ?? buildMarcusVanceContext();
   const marcusFax: PatientClinicalContext = {
     ...marcus,
     ocrDocument: buildOcrDocumentFromText(CHEST_PAIN_CARDIOLOGY_FAX_TEXT, CHEST_PAIN_CARDIOLOGY_FAX_FILENAME, "sample"),
   };
   const charts: Record<string, PatientClinicalContext> = {
     "Marcus Vance": marcus,
-    "Arline Haley": ctxs.find((c) => c.displayName === "Arline Haley")!,
+    "Arline Haley": ctxs.find((c) => c.displayName.startsWith("Arline"))!,
     "Eleanor Holloway": snapshotContext("elderly-fall", snaps["elderly-fall"]),
     "Camila Reyes": snapshotContext("obgyn", snaps.obgyn),
     "Leo Park": snapshotContext("pediatrics", snaps.pediatrics),
   };
 
-  const modes: Mode[] = ["fhir", "llm", "auto"];
+  // --modes fhir runs only the deterministic leg (no LLM/API calls).
+  const modes = arg("--modes", "fhir,llm,auto").split(",").map((m) => m.trim()) as Mode[];
   const results: RunResult[] = [];
   // Warm-up (not scored)
   await callStream(base, { question: "Last troponin?", context: marcus, stream: true, mode: "fhir" }).catch(() => null);

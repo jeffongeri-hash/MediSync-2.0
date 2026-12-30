@@ -21,6 +21,7 @@ import type { ClinicalSourceItem, PatientClinicalContext } from "./clinical-char
 import type { ClinicalConflict } from "./clinical-conflicts";
 import { shortCiteLabel, type ProviderAnswerView } from "./clinical-suggested";
 import type { SpecialtySnapshotId } from "./clinical-snapshot";
+import { routeSafetyQuestion } from "./safety-panel/hard-route";
 
 export type SidebarChatMode = "auto" | "fhir" | "llm";
 export type SidebarRoute = "fhir-deterministic" | "llm-stream";
@@ -32,7 +33,18 @@ export type SidebarChatResult = ClinicalChatResponse & {
 };
 
 export type SidebarStreamEvent =
-  | { event: "meta"; data: { route: SidebarRoute; mode: SidebarChatMode; patientId: string; provider: ProviderKind; model: string } }
+  | {
+      event: "meta";
+      data: {
+        route: SidebarRoute;
+        mode: SidebarChatMode;
+        patientId: string;
+        provider: ProviderKind;
+        model: string;
+        /** Set to "deterministic-safety-panel" when a high-risk safety question was hard-routed (no AI). */
+        source?: "deterministic-safety-panel";
+      };
+    }
   | { event: "delta"; data: { text: string } }
   | {
       event: "done";
@@ -55,6 +67,9 @@ export type SidebarChatParams = {
   mode?: SidebarChatMode;
   env?: Record<string, string | undefined>;
   signal?: AbortSignal;
+  /** Answer specialty snapshot questions from the live FHIR snapshot backend. */
+  liveSnapshot?: boolean;
+  snapshotPatient?: string;
 };
 
 /** Streaming gets a longer budget than the 12 s non-streaming call because tokens arrive progressively. */
@@ -294,6 +309,23 @@ export async function* streamSidebarChat(
   const env = params.env ?? process.env;
   const patientId = params.context.patientId;
   const allItems = collectAllItems(params.context);
+
+  // Highest-risk safety questions bypass the LLM entirely (every mode), answered from the safety panel.
+  const safety = await routeSafetyQuestion(params);
+  if (safety) {
+    const r: SidebarChatResult = { ...safety, route: "fhir-deterministic", mode };
+    const ttft = round1(now() - start);
+    yield {
+      event: "meta",
+      data: { route: "fhir-deterministic", mode, patientId, provider: r.provider.kind, model: r.provider.model, source: safety.source },
+    };
+    yield { event: "delta", data: { text: renderResponseText(r) } };
+    yield {
+      event: "done",
+      data: { ...r, conflicts: [...params.conflicts], ttftMs: ttft, totalMs: round1(now() - start), model: r.provider.model, patientId },
+    };
+    return;
+  }
 
   const deterministic = async (): Promise<SidebarChatResult> => {
     const r = await runClinicalSidebarChat({ ...params, forceDeterministic: true });

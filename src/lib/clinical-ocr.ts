@@ -56,6 +56,16 @@ function runCommand(
   });
 }
 
+function isUnknownSectionHeader(line: string): boolean {
+  const t = line.trim();
+  if (!t || /^[-•*\d]/.test(t) || t.includes(":")) return false;
+  const letters = t.replace(/[^A-Za-z]/g, "");
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return false;
+  // Document titles / letterheads are not section headers.
+  if (/(FAX|DISCHARGE SUMMARY|MEDICAL CENTER|HOSPITAL|CLINIC ASSOCIATES|ASSOCIATES|PAGE\b)/.test(t.toUpperCase())) return false;
+  return t.split(/\s+/).length <= 6;
+}
+
 function detectSection(line: string): { section: string; category: ClinicalCategory } | null {
   const upper = line.trim().toUpperCase();
   if (!upper || upper.startsWith("-") || upper.startsWith("•")) return null;
@@ -73,6 +83,12 @@ function detectSection(line: string): { section: string; category: ClinicalCateg
   }
   if (/(PLAN|FOLLOW-UP|FOLLOW UP|INSTRUCTIONS|SUMMARY)/.test(upper)) {
     return { section: "Plan", category: "document" };
+  }
+  // Other all-caps section headers (e.g. "RECENT CLINIC NOTE", "SURGICAL HISTORY") end the
+  // previous section so their lines are not mislabeled as medications/problems/labs.
+  if (isUnknownSectionHeader(line)) {
+    const surgical = /(SURG|PROCEDURE|OPERATIVE|HISTORY)/.test(upper);
+    return { section: surgical ? "History & procedures" : "Notes", category: "document" };
   }
   return null;
 }
@@ -116,7 +132,8 @@ export function parseOcrClinicalItems(
 
       const isBullet = /^[-•*]\s+/.test(trimmed) || /^\d+[.)]\s+/.test(trimmed);
       if (!isBullet) continue;
-      if (currentCategory === "document") continue;
+      // Plan/instruction bullets stay unextracted; note/history sections are extracted as documents.
+      if (currentCategory === "document" && (currentSection === "Plan" || currentSection === "Document")) continue;
 
       const cleanText = trimmed.replace(/^([-•*]|\d+[.)])\s+/, "").trim();
       if (cleanText.length < 3) continue;

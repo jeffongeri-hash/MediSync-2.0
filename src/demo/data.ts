@@ -1,6 +1,9 @@
 import type { Db } from "@/db";
 import { recordAudit } from "@/audit";
 import { SYNTHEA_SOURCE } from "@/ingest/seed";
+
+/** Isolated heavy-chart stress-test data is excluded from demo counts and previews. */
+const STRESS_TEST_SOURCE = "stress-test";
 import type { CcdaSummary, FhirBundleSummary } from "@/ingest/source-summary";
 import { openText, rawTextAad } from "@/security/crypt";
 
@@ -9,9 +12,9 @@ const PREVIEW_CHARS = 900;
 export async function getDemoData(db: Db, actor: string) {
   const [counts, patients, references, previews] = await Promise.all([
     Promise.all([
-      db.patient.count(),
-      db.sourceRecord.count(),
-      db.canonicalResource.count(),
+      db.patient.count({ where: { sourceSystem: { not: STRESS_TEST_SOURCE } } }),
+      db.sourceRecord.count({ where: { sourceSystem: { not: STRESS_TEST_SOURCE } } }),
+      db.canonicalResource.count({ where: { patient: { sourceSystem: { not: STRESS_TEST_SOURCE } } } }),
       db.mappingIssue.count({ where: { status: "OPEN" } }),
       db.auditLog.count(),
     ]),
@@ -48,7 +51,7 @@ export async function getDemoData(db: Db, actor: string) {
     // raw_text is encrypted at rest, so the preview is cut after decrypting (shortcut: reads whole documents of a few
     // MB each; store a separate sealed preview if /demo ever serves more than the seeded set).
     db.sourceRecord.findMany({
-      where: { patientId: { not: null } },
+      where: { patientId: { not: null }, sourceSystem: { not: STRESS_TEST_SOURCE } },
       select: { id: true, sha256: true, rawText: true },
     }),
   ]);

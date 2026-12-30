@@ -352,6 +352,8 @@ export async function loadDemoClinicalContexts(
   targetLabel = "OpenEMR / OpenMRS",
 ): Promise<PatientClinicalContext[]> {
   const patients = await db.patient.findMany({
+    // Stress-test charts (source system "stress-test", e.g. SYN-STRESS-1000) stay out of the demo sidebar.
+    where: { sourceSystem: { not: "stress-test" } },
     orderBy: { displayName: "asc" },
     select: {
       id: true,

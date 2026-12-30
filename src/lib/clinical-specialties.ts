@@ -1,3 +1,4 @@
+import { abstentionAnswer } from "./clinical-abstention";
 // Specialty Cross-EHR Instant Clinical Snapshots:
 //   - Elderly Fall (Geriatrics / ED): Eleanor812 Holloway (81F)
 //   - OB/GYN: Camila304 Reyes (29F)
@@ -686,11 +687,15 @@ export function answerElderlyFallQuestion(question: string, s: ElderlyFallSnapsh
 
   const thinnerBullets = (): SnapshotAnswer["bullets"] => [
     {
-      text: `Active Blood Thinners: Warfarin 4 mg PO daily (${s.inrSummary.value}, ${s.inrSummary.target}) + Aspirin 81 mg PO daily. ⚠️ ${s.bloodThinnerSafety.text}`,
+      text:
+        s.bloodThinners.length === 0
+          ? `Active Blood Thinners: none found in the available chart. ${s.bloodThinnerSafety.text}`
+          : `Active Blood Thinners: ${s.bloodThinners
+              .map((b, i) => `${b.name} ${b.sig}`.trim() + (i === 0 && !/not documented/i.test(s.inrSummary.value) ? ` (${s.inrSummary.value}, ${s.inrSummary.target})` : ""))
+              .join(" + ")}. ${s.bloodThinnerSafety.level === "info" ? "" : "⚠️ "}${s.bloodThinnerSafety.text}`,
       citations: dedupeCites([
-        ...cite(s.bloodThinners[0]?.evidence),
-        ...cite(s.inrSummary.evidence),
-        ...cite(s.bloodThinners[1]?.evidence),
+        ...s.bloodThinners.flatMap((b) => cite(b.evidence)),
+        ...(s.bloodThinners.length && !/not documented/i.test(s.inrSummary.value) ? cite(s.inrSummary.evidence) : []),
       ]),
     },
   ];
@@ -719,7 +724,17 @@ export function answerElderlyFallQuestion(question: string, s: ElderlyFallSnapsh
     },
   ];
 
-  if (asksSummary || (!asksThinners && !asksBeers && !asksTherapy && !asksJoints)) {
+  if (!asksSummary && !asksThinners && !asksBeers && !asksTherapy && !asksJoints) {
+    return snapshotAbstention(question, [
+      ...s.bloodThinners.map((b) => b.evidence),
+      s.inrSummary.evidence,
+      ...s.medications.map((m) => m.evidence),
+      ...s.therapyNotes.map((t) => t.evidence),
+      ...s.surgeries.map((x) => x.evidence),
+    ], "blood thinners/INR, Beers Criteria meds, PT/OT notes, joint replacements");
+  }
+
+  if (asksSummary) {
     answer = `Elderly Fall & Beers Criteria Workup for ${who} — pulled across ${s.sources.map((x) => x.sourceEhr).join(", ")}:`;
     bullets.push(...thinnerBullets(), ...beersBullets(), ...therapyBullets(), ...jointBullets());
   } else {
@@ -972,7 +987,8 @@ export function answerObgynQuestion(question: string, s: ObgynSnapshot): Snapsho
   const asksTvus = /(ultrasound|tvus|transvaginal|cyst|ovary|uterus|endomet)/.test(q);
   const asksPap = /(pap|cytology|hpv|cervic|nilm)/.test(q);
   const asksSti = /(sti|std|chlamydia|gonorrhea|hiv|syphilis|rpr|hep b)/.test(q);
-  const asksHgb = /(hemoglobin|hgb|hct|anemia|mcv|cbc|microcytic)/.test(q);
+  const asksA1c = /\b(a1c|hba1c)\b|glycated/.test(q);
+  const asksHgb = /(hemoglobin|hgb|hct|anemia|mcv|cbc|microcytic)/.test(q) && !asksA1c;
   const asksSummary = /(ob\/?gyn summary|summary|workup|overview|snapshot)/.test(q);
 
   const bloodBullet = () => ({
@@ -1000,7 +1016,18 @@ export function answerObgynQuestion(question: string, s: ObgynSnapshot): Snapsho
     citations: dedupeCites([...cite(s.hemoglobin.evidence), ...cite(s.hemoglobin.previousEvidence)]),
   });
 
-  if (asksSummary || (!asksBlood && !asksLmp && !asksTvus && !asksPap && !asksSti && !asksHgb)) {
+  if (!asksSummary && !asksBlood && !asksLmp && !asksTvus && !asksPap && !asksSti && !asksHgb) {
+    return snapshotAbstention(question, [
+      s.bloodType.evidence,
+      s.lmp.evidence,
+      s.tvus.evidence,
+      s.papSmear.evidence,
+      s.stiPanel.evidence,
+      s.hemoglobin.evidence,
+    ], "blood type/T&S, LMP, TVUS, Pap, STI panel, hemoglobin");
+  }
+
+  if (asksSummary) {
     answer = `OB/GYN Instant Snapshot for ${who} — 6 domains pulled across ${s.sources.map((x) => x.sourceEhr).join(", ")}:`;
     bullets.push(bloodBullet(), lmpBullet(), tvusBullet(), papBullet(), stiBullet(), hgbBullet());
   } else {
@@ -1241,7 +1268,17 @@ export function answerPediatricsQuestion(question: string, s: PediatricsSnapshot
     },
   ];
 
-  if (asksSummary || (!asksVax && !asksXray && !asksWeightMed)) {
+  if (!asksSummary && !asksVax && !asksXray && !asksWeightMed) {
+    return snapshotAbstention(question, [
+      s.vaccinations.evidence,
+      ...s.xrays.map((x) => x.evidence),
+      s.weightAllergiesMeds.weightEvidence,
+      s.weightAllergiesMeds.allergy.evidence,
+      s.weightAllergiesMeds.activeMed.evidence,
+    ], "vaccinations, prior X-rays, weight, allergies, active meds");
+  }
+
+  if (asksSummary) {
     answer = `Pediatrics Instant Snapshot for ${who} — pulled across ${s.sources.map((x) => x.sourceEhr).join(", ")}:`;
     bullets.push(vaxBullet(), ...xrayBullets(), ...weightAllergyMedBullets());
   } else {
@@ -1252,4 +1289,19 @@ export function answerPediatricsQuestion(question: string, s: PediatricsSnapshot
   }
 
   return { answer, bullets, citations: dedupeCites(bullets.flatMap((b) => b.citations)) };
+}
+
+/**
+ * Specialty snapshot question that matches none of the snapshot's domains and is not an overview:
+ * abstain instead of dumping the whole snapshot. Citations stay empty (nothing supports the asked item).
+ */
+export function snapshotAbstention(
+  question: string,
+  evidence: readonly ({ id: string } | undefined)[],
+  domains: string,
+): SnapshotAnswer {
+  const a = abstentionAnswer(question, [], {
+    availableNote: `${domains} (${evidence.filter(Boolean).length} snapshot sources checked)`,
+  });
+  return { answer: a.answer, bullets: a.bullets, citations: [] };
 }

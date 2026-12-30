@@ -10,6 +10,9 @@ import {
   answerSpecialtySnapshotQuestion,
   type SpecialtySnapshotId,
 } from "./clinical-snapshot";
+import { abstentionAnswer, conceptTerms, relevantItems } from "./clinical-abstention";
+import { buildClinicalHandoffSummary, isClinicalHandoffSummary } from "./clinical-handoff";
+import { routeSafetyQuestion } from "./safety-panel/hard-route";
 
 export type ProviderKind = "openai-compatible" | "anthropic" | "local-grounded";
 
@@ -192,6 +195,10 @@ export function runDeterministicClinicalChat(
     };
   }
 
+  if (action === "transfer_note" && isClinicalHandoffSummary(question, explicitAction)) {
+    return buildClinicalHandoffSummary(ctx);
+  }
+
   if (action === "transfer_note") {
     const note = draftTransferSoapNote(ctx, conflicts, "transfer");
     const topItems = allItems.slice(0, 5);
@@ -218,7 +225,19 @@ export function runDeterministicClinicalChat(
   };
   const cat = categoryMap[action];
   if (cat) {
-    const matched = allItems.filter((i) => i.category === cat);
+    let matched = allItems.filter((i) => i.category === cat);
+    // A question naming a specific test/drug/condition (e.g. "most recent hemoglobin A1c?") must match
+    // that concept; otherwise abstain instead of listing every item in the category.
+    const specific = specificConceptTerms(question, action);
+    if (specific.length > 0) {
+      const relevant = relevantItems(question, allItems).filter(
+        (m) => m.item.category === cat || specific.some((t) => m.matched.includes(t)),
+      );
+      const inConcept = relevant.filter((m) => specific.every((t) => m.matched.includes(t)) || m.score >= specific.length);
+      const hits = (inConcept.length ? inConcept : relevant).map((m) => m.item);
+      if (hits.length === 0) return abstentionAnswer(question, allItems);
+      matched = hits;
+    }
     if (matched.length === 0) {
       return {
         answer: `No ${action} entries are documented in ${ctx.displayName}'s current FHIR bundle or scanned documents.`,
@@ -256,25 +275,11 @@ export function runDeterministicClinicalChat(
     };
   }
 
-  // Free-text grounded search across all chart & OCR items
-  const keywords = question
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && !["what", "with", "this", "that", "from", "have", "does", "show", "about", "patient", "chart"].includes(w));
-
-  const scored = allItems
-    .map((item) => {
-      const hay = `${item.title} ${item.drugName ?? ""} ${item.valueText ?? ""} ${item.citationLabel}`.toLowerCase();
-      let score = 0;
-      for (const kw of keywords) {
-        if (hay.includes(kw)) score += 2;
-      }
-      return { item, score };
-    })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
+  // Free-text grounded search across all chart & OCR items.
+  // Only records that genuinely match a content term (or clinical synonym) of the question are
+  // returned; substring hits on filler words ("did" inside "clopidogrel") no longer count.
+  const terms = conceptTerms(question);
+  const scored = relevantItems(question, allItems).slice(0, 6);
 
   if (scored.length > 0) {
     for (const { item } of scored) {
@@ -290,7 +295,10 @@ export function runDeterministicClinicalChat(
     };
   }
 
-  // Default concise clinical overview
+  // The question asked about a specific concept that is not in the chart: abstain honestly.
+  if (terms.length > 0) return abstentionAnswer(question, allItems);
+
+  // Default concise clinical overview (generic questions only, e.g. "summarize this chart")
   const probs = allItems.filter((i) => i.category === "problem").slice(0, 2);
   const meds = allItems.filter((i) => i.category === "medication").slice(0, 3);
   const allergies = allItems.filter((i) => i.category === "allergy").slice(0, 2);
@@ -315,6 +323,19 @@ export function runDeterministicClinicalChat(
     bullets,
     citations: dedupeCitations(bullets.flatMap((b) => b.citations)),
   };
+}
+
+const CATEGORY_WORDS: Partial<Record<QuickAction, RegExp>> = {
+  problems: /^(problems?|diagnos[ie]s|diagnosis|conditions?|pmh|medical|active)$/,
+  meds: /^(meds?|medications?|drugs?|dose|doses|rx|prescriptions?|prescribed|active|home)$/,
+  allergies: /^(allerg(y|ies)|allergic|reactions?|active)$/,
+  labs: /^(labs?|vitals?|observations?|blood|work)$/,
+};
+
+/** Concept terms beyond the category word itself, e.g. ["creatinine"] in "What is the creatinine?". */
+function specificConceptTerms(question: string, action: QuickAction): string[] {
+  const re = CATEGORY_WORDS[action];
+  return conceptTerms(question).filter((t) => !(re && re.test(t)));
 }
 
 /**
@@ -597,7 +618,14 @@ export async function runClinicalSidebarChat(params: {
   forceDeterministic?: boolean;
   /** LLM-only benchmark mode: bypass the suggested-question and specialty deterministic fast paths. */
   skipDeterministicRoutes?: boolean;
+  /** Answer specialty snapshot questions from the live FHIR snapshot backend. */
+  liveSnapshot?: boolean;
+  snapshotPatient?: string;
 }): Promise<ClinicalChatResponse> {
+  // Highest-risk safety questions (code status, allergies, medication conflicts) are answered from the
+  // deterministic safety panel with no AI, before any LLM call, in every mode.
+  const safety = await routeSafetyQuestion(params);
+  if (safety) return safety;
   const env = params.env ?? process.env;
   const provider = params.forceDeterministic
     ? {

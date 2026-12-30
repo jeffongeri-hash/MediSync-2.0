@@ -1,3 +1,10 @@
+import { abstentionAnswer, conceptTerms } from "./clinical-abstention";
+import {
+  withChestPainView,
+  withElderlyFallView,
+  withObgynView,
+  withPediatricsView,
+} from "./clinical-snapshot-view";
 // EHR-agnostic chief-complaint clinical snapshot engine (FHIR R4 + OCR).
 // Starts with the "chest-pain" ED workup; other complaints (e.g. shortness of breath, syncope)
 // can be registered in CHIEF_COMPLAINT_WORKUPS without changing the extractors.
@@ -10,7 +17,8 @@ export type SourceEhr =
   | "Veradigm"
   | "OpenEMR"
   | "OpenMRS"
-  | "Scanned Fax OCR";
+  | "Scanned Fax OCR"
+  | "MediSync Postgres";
 
 export const SOURCE_EHRS: readonly SourceEhr[] = [
   "Epic",
@@ -20,6 +28,7 @@ export const SOURCE_EHRS: readonly SourceEhr[] = [
   "OpenEMR",
   "OpenMRS",
   "Scanned Fax OCR",
+  "MediSync Postgres",
 ];
 
 export type ChiefComplaintId = "chest-pain";
@@ -1236,6 +1245,10 @@ export type SnapshotAnswer = {
   answer: string;
   bullets: { text: string; citations: { itemId: string; label: string }[] }[];
   citations: { itemId: string; label: string }[];
+  /** Provider-first structured layout (headline, compact rows, short citation pills). */
+  view?: import("./clinical-suggested").ProviderAnswerView;
+  /** Where the snapshot behind this answer came from (live loader only). */
+  dataSource?: string;
 };
 
 const cite = (e: SnapshotEvidence | undefined) => (e ? [{ itemId: e.id, label: e.citationLabel }] : []);
@@ -1442,9 +1455,15 @@ export function answerChestPainSnapshotQuestion(question: string, s: ClinicalSna
   } else if (asksSurg) {
     bullets = [surgeryBullet(s)];
     answer = "Prior surgeries and cardiac procedures for " + who + ":";
-  } else {
+  } else if (asksOverviewFallback(q)) {
     bullets = fullWorkupBullets(s);
     answer = fullWorkupAnswer(s, who);
+  } else {
+    // Specific lab/imaging/procedure outside the chest-pain domains: abstain rather than dump the snapshot.
+    const a = abstentionAnswer(question, [], {
+      availableNote: "troponin, NT-proBNP, echo, cath, surgeries/procedures, blood thinners (chest-pain snapshot domains)",
+    });
+    return { answer: a.answer, bullets: a.bullets, citations: [] };
   }
 
   return { answer, bullets, citations: dedupe(bullets.flatMap((b) => b.citations)) };
@@ -1511,18 +1530,39 @@ export function buildAllSpecialtySnapshots(): SpecialtySnapshotSuite {
   };
 }
 
+export type SpecialtySnapshotFor<S extends SpecialtySnapshotId> = SpecialtySnapshotSuite[S];
+
+/**
+ * Answer a specialty snapshot question in the provider-first layout.
+ * `snapshot` lets callers pass a live FHIR snapshot; omitted = built-in synthetic chart.
+ */
 export function answerSpecialtySnapshotQuestion(
   specialty: SpecialtySnapshotId,
   question: string,
+  snapshot?: SpecialtySnapshotSuite[SpecialtySnapshotId],
 ): SnapshotAnswer {
   switch (specialty) {
-    case "chest-pain":
-      return answerChestPainSnapshotQuestion(question, buildSyntheticChestPainSnapshot());
-    case "elderly-fall":
-      return answerElderlyFallQuestion(question, buildSyntheticElderlyFallSnapshot());
-    case "obgyn":
-      return answerObgynQuestion(question, buildSyntheticObgynSnapshot());
-    case "pediatrics":
-      return answerPediatricsQuestion(question, buildSyntheticPediatricsSnapshot());
+    case "chest-pain": {
+      const s = (snapshot as ClinicalSnapshot | undefined) ?? buildSyntheticChestPainSnapshot();
+      return withChestPainView(question, s, answerChestPainSnapshotQuestion(question, s));
+    }
+    case "elderly-fall": {
+      const s = (snapshot as ElderlyFallSnapshot | undefined) ?? buildSyntheticElderlyFallSnapshot();
+      return withElderlyFallView(question, s, answerElderlyFallQuestion(question, s));
+    }
+    case "obgyn": {
+      const s = (snapshot as ObgynSnapshot | undefined) ?? buildSyntheticObgynSnapshot();
+      return withObgynView(question, s, answerObgynQuestion(question, s));
+    }
+    case "pediatrics": {
+      const s = (snapshot as PediatricsSnapshot | undefined) ?? buildSyntheticPediatricsSnapshot();
+      return withPediatricsView(question, s, answerPediatricsQuestion(question, s));
+    }
   }
+}
+
+/** Generic chart questions (no specific clinical concept) still get the full snapshot overview. */
+function asksOverviewFallback(q: string): boolean {
+  if (/\b(summar|overview|snapshot|workup|review|everything|full|all)\b/.test(q)) return true;
+  return conceptTerms(q).length === 0;
 }

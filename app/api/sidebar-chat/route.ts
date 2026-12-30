@@ -9,13 +9,18 @@ import { guarded } from "@/http";
 import { runClinicalSidebarChat, type QuickAction } from "@/lib/clinical-ai";
 import {
   encodeSse,
+  renderResponseText,
   runSidebarChatWithMode,
   streamSidebarChat,
   type SidebarChatMode,
+  type SidebarStreamEvent,
 } from "@/lib/clinical-stream";
+import { routeSafetyQuestion } from "@/lib/safety-panel/hard-route";
+import { registerServerSafetyPanelSources } from "@/lib/safety-panel/hard-route-server";
 import type { PatientClinicalContext } from "@/lib/clinical-chart";
 import { detectClinicalConflicts } from "@/lib/clinical-conflicts";
 import { demoMode } from "@/security/roles";
+import { resolveLiveSnapshotAnswer } from "@/lib/clinical-snapshot-live";
 
 export const dynamic = "force-dynamic";
 
@@ -95,6 +100,12 @@ const bodySchema = z.object({
   stream: z.boolean().optional(),
   /** Benchmark/override routing: auto = hybrid two-tier, fhir = deterministic only, llm = LLM only. */
   mode: z.enum(["auto", "fhir", "llm"]).optional(),
+  /** Answer specialty snapshot questions from the live FHIR R4 snapshot backend (Postgres / OpenEMR / OpenMRS). */
+  liveSnapshot: z.boolean().optional(),
+  /** Panel the caller pins above its chat, so hard-routed answers read the same records. */
+  safetyPanelSource: z.enum(["chart", "specialty"]).optional(),
+  /** Optional live patient (Postgres patient id or display name) for liveSnapshot requests. */
+  snapshotPatient: z.string().max(200).optional(),
 });
 
 export const POST = guarded("POST /api/sidebar-chat", async (request: NextRequest) => {
@@ -116,6 +127,80 @@ export const POST = guarded("POST /api/sidebar-chat", async (request: NextReques
     ocrItems: context.ocrDocument?.extractedItems ?? [],
     destinationItems: context.destinationItems ?? [],
   });
+
+  registerServerSafetyPanelSources();
+  // Hard route: code status, allergy and medication-conflict questions are answered deterministically
+  // from the safety panel (zero AI) before any live-snapshot, LLM or other routing, JSON and SSE alike.
+  const safety = await routeSafetyQuestion({
+    question: parsed.data.question,
+    action: parsed.data.action,
+    context,
+    snapshot: parsed.data.snapshot,
+    liveSnapshot: parsed.data.liveSnapshot,
+    snapshotPatient: parsed.data.snapshotPatient,
+    safetyPanelSource: parsed.data.safetyPanelSource,
+  });
+  if (safety) {
+    const safetyMode = (parsed.data.mode as SidebarChatMode | undefined) ?? "auto";
+    const safetyStream =
+      parsed.data.stream === true || (request.headers.get("accept") ?? "").includes("text/event-stream");
+    if (safetyStream) {
+      const events: SidebarStreamEvent[] = [
+        {
+          event: "meta",
+          data: {
+            route: "fhir-deterministic",
+            mode: safetyMode,
+            patientId: context.patientId,
+            provider: safety.provider.kind,
+            model: safety.provider.model,
+            source: safety.source,
+          },
+        },
+        { event: "delta", data: { text: renderResponseText(safety) } },
+        {
+          event: "done",
+          data: {
+            ...safety,
+            route: "fhir-deterministic",
+            mode: safetyMode,
+            conflicts,
+            ttftMs: 0,
+            totalMs: 0,
+            model: safety.provider.model,
+            patientId: context.patientId,
+          },
+        },
+      ];
+      return new Response(events.map(encodeSse).join(""), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
+    return Response.json(
+      {
+        ...safety,
+        ...(parsed.data.mode && parsed.data.mode !== "auto" ? { route: "fhir-deterministic", mode: parsed.data.mode } : {}),
+        conflicts,
+      },
+      { status: 200 },
+    );
+  }
+
+  if (parsed.data.liveSnapshot === true) {
+    const live = await resolveLiveSnapshotAnswer({
+      question: parsed.data.question,
+      snapshot: parsed.data.snapshot,
+      action: parsed.data.action,
+      patient: parsed.data.snapshotPatient,
+    });
+    if (live) return Response.json({ ...live, conflicts }, { status: 200 });
+  }
 
   const mode = parsed.data.mode as SidebarChatMode | undefined;
   const wantsStream =
