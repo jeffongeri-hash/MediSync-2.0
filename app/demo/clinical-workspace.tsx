@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { CitedBullet, QuickAction } from "@/lib/clinical-ai";
 import type { ProviderAnswerView, ProviderCitation } from "@/lib/clinical-suggested";
+import { TourChecking, TourConflictLink, TourReplay, TourSources, TourSteps, tourConflict, useTour } from "./tour";
+import { useInViewOnce } from "../transfer-flow";
 import { createSseParser } from "@/lib/clinical-stream";
 import { draftTransferSoapNote } from "@/lib/clinical-ai";
 import type {
@@ -23,7 +25,23 @@ import {
   PediatricsSnapshotPanel,
 } from "./specialty-snapshots";
 import { detectClinicalConflicts, type ClinicalConflict } from "@/lib/clinical-conflicts";
+import {
+  ClinicalProcessingIndicator,
+  EmptyState,
+  ErrorState,
+  InsertNoteAction,
+  RollingCounter,
+  Skeleton,
+  SlidingPillTrack,
+} from "../motion-primitives";
+import { HomeThemeToggle } from "../home-theme-toggle";
+import { SidebarDuotoneIcon, StatusPill } from "../site-icons";
 import "./clinical-sidebar.css";
+import { SafetyPanelStrip } from "./safety-panel";
+import { buildSafetyPanelView, docsFromOcrPages } from "@/lib/safety-panel/fhir-adapter";
+import type { SafetyPanelSeed } from "@/lib/safety-panel/load";
+import { specialtySafetyPanel } from "@/lib/safety-panel/specialty";
+import { formatDisplayName, formatDisplayNamesInText } from "@/lib/display-name";
 
 type ChatMessage = {
   id: string;
@@ -33,6 +51,8 @@ type ChatMessage = {
   citations?: { itemId: string; label: string }[];
   view?: ProviderAnswerView;
   streaming?: boolean;
+  provenanceKind?: "deterministic" | "model";
+  retry?: { question: string; action: QuickAction; snapshot?: SpecialtySnapshotId };
 };
 
 type SidebarChatPayload = {
@@ -41,6 +61,10 @@ type SidebarChatPayload = {
   citations?: { itemId: string; label: string }[];
   view?: ProviderAnswerView;
   provider?: { label: string };
+  route?: string;
+  source?: string;
+  safetyPanel?: { aiUsed?: boolean; identityWarning?: string | null };
+  identityWarning?: string | null;
   error?: string;
 };
 
@@ -152,7 +176,7 @@ function ProviderCites({
           onClick={() => onCite(c.itemId)}
           title="Verify source"
         >
-          {c.label}
+          {formatDisplayNamesInText(c.label)}
         </button>
       ))}
     </span>
@@ -173,7 +197,7 @@ function ProviderAnswer({
   return (
     <div className={`pv-answer pv-tone-${view.tone ?? "default"}`} data-testid="provider-answer">
       <div className="pv-head">
-        <strong className="pv-headline">{view.headline}</strong>
+        <strong className="pv-headline">{formatDisplayNamesInText(view.headline)}</strong>
         {view.flag && <span className={`pv-flag pv-flag-${view.flag.toLowerCase()}`}>{view.flag}</span>}
         {view.date && <span className="pv-date">· {view.date}</span>}
         {view.qualifier && <span className="pv-qual">({view.qualifier})</span>}
@@ -181,7 +205,7 @@ function ProviderAnswer({
       </div>
       {(view.lines ?? []).map((line, i) => (
         <div key={i} className="pv-line">
-          {line}
+          {formatDisplayNamesInText(line)}
         </div>
       ))}
       {rows.length > 0 && (
@@ -190,11 +214,11 @@ function ProviderAnswer({
             <li key={i} className="pv-row">
               <div className="pv-row-main">
                 {r.badge && <span className={`pv-badge pv-badge-${r.badge.toLowerCase()}`}>{r.badge}</span>}
-                <span className="pv-row-title">{r.title}</span>
+                <span className="pv-row-title">{formatDisplayNamesInText(r.title)}</span>
                 {r.date && <span className="pv-date">· {r.date}</span>}
                 <ProviderCites cites={r.citations} activeItemId={activeItemId} onCite={onCite} />
               </div>
-              {r.detail && <div className="pv-row-detail">{r.detail}</div>}
+              {r.detail && <div className="pv-row-detail">{formatDisplayNamesInText(r.detail)}</div>}
             </li>
           ))}
         </ul>
@@ -205,11 +229,11 @@ function ProviderAnswer({
 
 export function ClinicalWorkspace({
   patients,
-  initialProviderLabel,
   chestPainSnapshot,
   specialtySnapshots,
   initialPatientName,
   initialView,
+  safetyPanels,
 }: {
   patients: PatientClinicalContext[];
   initialProviderLabel: string;
@@ -219,6 +243,8 @@ export function ClinicalWorkspace({
   initialPatientName?: string;
   /** EHR embed: open on a given clinical view. */
   initialView?: ComplaintView;
+  /** Deterministic safety panel inputs per patient (Postgres FHIR + Encounter.reasonCode). */
+  safetyPanels?: Record<string, SafetyPanelSeed>;
 }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string>(
     (initialPatientName
@@ -263,7 +289,6 @@ export function ClinicalWorkspace({
   ]);
   const [inputText, setInputText] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
-  const [providerLabel, setProviderLabel] = useState(initialProviderLabel);
 
   // Transfer / SOAP Note state
   const [noteFormat, setNoteFormat] = useState<"transfer" | "soap">("transfer");
@@ -285,6 +310,29 @@ export function ClinicalWorkspace({
     const ocrDoc = ocrByPatient[basePatient.patientId] ?? null;
     return { ...basePatient, ocrDocument: ocrDoc };
   }, [basePatient, ocrByPatient]);
+
+  // Deterministic safety panel (no AI). Specialty views use the snapshot patient's chart and presentation;
+  // the chart view uses Postgres FHIR records, today's Encounter.reasonCode, plus any uploaded OCR document.
+  const [chatWarning, setChatWarning] = useState<{ patientId: string; text: string } | null>(null);
+  const basePanel = useMemo(() => {
+    if (activeSpecialtySnapshot) return specialtySafetyPanel(activeSpecialtySnapshot);
+    const seed = activeContext ? safetyPanels?.[activeContext.patientId] : undefined;
+    if (!seed) return null;
+    const ocrDoc = activeContext?.ocrDocument;
+    if (!ocrDoc) return seed.panel;
+    const ocr = docsFromOcrPages(
+      "OCR/" + ocrDoc.filename,
+      "Scanned document (OCR)",
+      ocrDoc.extractedAt.slice(0, 10),
+      ocrDoc.pages,
+    );
+    return buildSafetyPanelView([...seed.docs, ocr], seed.who, seed.chiefComplaint);
+  }, [activeSpecialtySnapshot, activeContext, safetyPanels]);
+  const safetyPanel = useMemo(() => {
+    if (!basePanel || basePanel.identityWarning !== null || !chatWarning) return basePanel;
+    if (chatWarning.patientId !== activeContext?.patientId) return basePanel;
+    return { ...basePanel, identityWarning: chatWarning.text };
+  }, [basePanel, chatWarning, activeContext?.patientId]);
 
   const conflicts = useMemo<ClinicalConflict[]>(() => {
     if (!activeContext) return [];
@@ -323,6 +371,59 @@ export function ClinicalWorkspace({
       snapshotProvRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, 30);
   }
+
+  const [autoInsert, setAutoInsert] = useState(false);
+  const [litId, setLitId] = useState<string | null>(null);
+  const tourSend = useRef<(q: string) => Promise<void>>(async () => {});
+  const tourAnswer = useRef<ChatMessage | null>(null);
+  const tourQuestion = SUGGESTED_QUESTIONS[activeSpecialty ?? "chart"][0]!;
+  const tourCards = useMemo(() => {
+    if (activeSpecialtySnapshot) {
+      return activeSpecialtySnapshot.evidence.slice(0, 4).map((e) => ({ id: e.id, label: e.citationLabel, detail: e.sourceEhr }));
+    }
+    return (activeContext?.items ?? []).slice(0, 4).map((i) => ({ id: i.id, label: i.title, detail: i.citationLabel }));
+  }, [activeSpecialtySnapshot, activeContext]);
+  const tour = useTour({
+    question: tourQuestion,
+    reset: () => {
+      setActiveTab("chat");
+      setMessages([]);
+      setInputText("");
+      setNoteText("");
+      setAutoInsert(false);
+      setLitId(null);
+      tourAnswer.current = null;
+    },
+    type: setInputText,
+    ask: () => tourSend.current(tourQuestion),
+    citations: () => {
+      const a = tourAnswer.current;
+      const ids = [...(a?.citations ?? []), ...(a?.view?.citations ?? []), ...(a?.view?.rows ?? []).flatMap((r) => r.citations ?? []), ...(a?.bullets ?? []).flatMap((b) => b.citations)].map((x) => x.itemId);
+      const uniq = [...new Set(ids)];
+      return (uniq.length ? uniq : tourCards.map((x) => x.id)).slice(0, 3);
+    },
+    highlight: setLitId,
+    insert: () => setAutoInsert(true),
+    openNote: () => setActiveTab("note"),
+  });
+  const { play: playTour, stop: stopTour } = tour;
+  const tourRef = useInViewOnce<HTMLElement>(() => void playTour(), true, 0.1);
+  const tourKey = complaintView + "|" + (activeContext?.patientId ?? "");
+  const toured = useRef(tourKey);
+  useEffect(() => {
+    if (toured.current === tourKey) return;
+    toured.current = tourKey;
+    void playTour();
+  }, [tourKey, playTour]);
+  useEffect(() => {
+    tourAnswer.current = [...messages].reverse().find((m) => m.provenanceKind) ?? null;
+    tourSend.current = (q) => sendQuestion(q, "free_text", activeSpecialty, false, true);
+  });
+  const interrupt = () => {
+    if (!tour.active) return;
+    stopTour();
+    setLitId(null);
+  };
 
   if (!activeContext) return null;
 
@@ -412,8 +513,11 @@ export function ClinicalWorkspace({
     question: string,
     action: QuickAction = "free_text",
     snapshot?: SpecialtySnapshotId,
+    isRetry = false,
+    tour = false,
   ) {
     if (!activeContext || !question.trim() || chatBusy) return;
+    if (!tour) interrupt();
     if (action === "transfer_note") {
       handleDraftNote("transfer");
       return;
@@ -425,7 +529,11 @@ export function ClinicalWorkspace({
       role: "user",
       text: question.trim(),
     };
-    setMessages((prev) => [...prev, userMsg]);
+    const retry = { question: question.trim(), action, snapshot };
+    setMessages((prev) => {
+      const kept = prev.filter((m) => !m.retry);
+      return isRetry ? kept : [...kept, userMsg];
+    });
     setInputText("");
     setChatBusy(true);
     const streamId = `s-${msgSeqRef.current++}`;
@@ -439,6 +547,7 @@ export function ClinicalWorkspace({
           context: activeContext,
           stream: true,
           ...(snapshot ? { snapshot } : {}),
+          ...(tour ? { mode: "fhir" } : {}),
         }),
       });
       const isSse = (res.headers.get("content-type") ?? "").includes("text/event-stream");
@@ -482,6 +591,7 @@ export function ClinicalWorkspace({
               id: `e-${msgSeqRef.current++}`,
               role: "assistant",
               text: streamError ?? "Unable to answer right now. Try again in a moment.",
+              retry,
             },
           ]);
           return;
@@ -489,7 +599,7 @@ export function ClinicalWorkspace({
         data = finalData;
       } else {
         // Fallback: plain JSON response (older servers or streaming disabled).
-        data = (await res.json()) as SidebarChatPayload;
+        data = (await res.json().catch(() => ({}))) as SidebarChatPayload;
         if (!res.ok) data = { error: data.error };
       }
       if (!data.answer) {
@@ -499,12 +609,14 @@ export function ClinicalWorkspace({
             id: `e-${msgSeqRef.current++}`,
             role: "assistant",
             text: data.error ?? "Unable to answer right now. Try again in a moment.",
+            retry,
           },
         ]);
         return;
       }
       const finalAnswer = data;
-      if (finalAnswer.provider?.label) setProviderLabel(finalAnswer.provider.label);
+      const warning = finalAnswer.safetyPanel?.identityWarning ?? finalAnswer.identityWarning ?? null;
+      if (warning !== null) setChatWarning({ patientId: activeContext.patientId, text: warning });
       setMessages((prev) => [
         ...prev,
         {
@@ -514,6 +626,12 @@ export function ClinicalWorkspace({
           bullets: finalAnswer.bullets ?? [],
           citations: finalAnswer.citations ?? [],
           view: finalAnswer.view,
+          provenanceKind:
+            finalAnswer.safetyPanel?.aiUsed === false ||
+            finalAnswer.route === "fhir-deterministic" ||
+            finalAnswer.source === "deterministic-safety-panel"
+              ? "deterministic"
+              : "model",
         },
       ]);
     } catch {
@@ -522,7 +640,8 @@ export function ClinicalWorkspace({
         {
           id: `e-${msgSeqRef.current++}`,
           role: "assistant",
-          text: "Network error reaching /api/sidebar-chat.",
+          text: "Check the connection and try again. The safety panel above is unaffected.",
+          retry,
         },
       ]);
     } finally {
@@ -534,7 +653,7 @@ export function ClinicalWorkspace({
     if (!activeContext) return;
     setNoteFormat(fmt);
     const drafted = draftTransferSoapNote(activeContext, conflicts, fmt);
-    setNoteText(drafted);
+    setNoteText(formatDisplayNamesInText(drafted));
     setAttachedNote(null);
     setActiveTab("note");
     setSidebarOpen(true);
@@ -578,6 +697,7 @@ export function ClinicalWorkspace({
 
   const ocrDoc = activeContext.ocrDocument;
 
+
   return (
     <div className={`demo-with-sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
       <section className="clinical-workspace" aria-labelledby="cw-heading">
@@ -598,7 +718,7 @@ export function ClinicalWorkspace({
             >
               {patients.map((p) => (
                 <option key={p.patientId} value={p.patientId}>
-                  {p.displayName} (MRN {p.mrn})
+                  {formatDisplayName(p.displayName)} (MRN {p.mrn})
                 </option>
               ))}
             </select>
@@ -697,28 +817,28 @@ export function ClinicalWorkspace({
         {complaintView === "chest-pain" && resolvedChestPain && (
           <ChestPainSnapshotPanel
             snapshot={resolvedChestPain}
-            activeId={snapshotVerifyId}
+            activeId={litId ?? snapshotVerifyId}
             onVerify={verifySnapshotSource}
           />
         )}
         {complaintView === "elderly-fall" && specialtySnapshots?.["elderly-fall"] && (
           <ElderlyFallSnapshotPanel
             snapshot={specialtySnapshots["elderly-fall"]}
-            activeId={snapshotVerifyId}
+            activeId={litId ?? snapshotVerifyId}
             onVerify={verifySnapshotSource}
           />
         )}
         {complaintView === "obgyn" && specialtySnapshots?.obgyn && (
           <ObgynSnapshotPanel
             snapshot={specialtySnapshots.obgyn}
-            activeId={snapshotVerifyId}
+            activeId={litId ?? snapshotVerifyId}
             onVerify={verifySnapshotSource}
           />
         )}
         {complaintView === "pediatrics" && specialtySnapshots?.pediatrics && (
           <PediatricsSnapshotPanel
             snapshot={specialtySnapshots.pediatrics}
-            activeId={snapshotVerifyId}
+            activeId={litId ?? snapshotVerifyId}
             onVerify={verifySnapshotSource}
           />
         )}
@@ -732,12 +852,12 @@ export function ClinicalWorkspace({
             <div className="cw-prov-head">
               <div>
                 <div className="cw-prov-title">
-                  Source Provenance Verified · {activeSnapshotEvidence.citationLabel}
+                  Source Provenance Verified · {formatDisplayNamesInText(activeSnapshotEvidence.citationLabel)}
                 </div>
                 <div className="cw-prov-meta">
                   {activeSnapshotEvidence.provenance.kind === "ocr"
-                    ? `${activeSnapshotEvidence.provenance.sourceEhr} · ${activeSnapshotEvidence.provenance.filename} · Page ${activeSnapshotEvidence.provenance.page}, Line ${activeSnapshotEvidence.provenance.lineStart} (§${activeSnapshotEvidence.provenance.section})`
-                    : `${activeSnapshotEvidence.provenance.sourceEhr} · FHIR R4 ${activeSnapshotEvidence.provenance.resourceType}/${activeSnapshotEvidence.provenance.fhirId} · ${activeSnapshotEvidence.provenance.sourcePath}`}
+                    ? `${activeSnapshotEvidence.provenance.sourceEhr} · ${formatDisplayNamesInText(activeSnapshotEvidence.provenance.filename)} · Page ${activeSnapshotEvidence.provenance.page}, Line ${activeSnapshotEvidence.provenance.lineStart} (§${activeSnapshotEvidence.provenance.section})`
+                    : `${activeSnapshotEvidence.provenance.sourceEhr} · FHIR R4 ${activeSnapshotEvidence.provenance.resourceType}/${activeSnapshotEvidence.provenance.fhirId} · ${formatDisplayNamesInText(activeSnapshotEvidence.provenance.sourcePath)}`}
                 </div>
               </div>
               <button
@@ -759,13 +879,13 @@ export function ClinicalWorkspace({
                     return (
                       <div key={lineNo} className={`cw-ocr-line ${isHit ? "highlighted" : ""}`}>
                         <span className="cw-ocr-lineno">{lineNo}</span>
-                        <span>{line || " "}</span>
+                        <span>{formatDisplayNamesInText(line) || " "}</span>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <pre className="cw-fhir-pre">{activeSnapshotEvidence.provenance.snippet}</pre>
+                <pre className="cw-fhir-pre">{formatDisplayNamesInText(activeSnapshotEvidence.provenance.snippet)}</pre>
               )}
             </div>
           </div>
@@ -838,7 +958,7 @@ export function ClinicalWorkspace({
             {ocrDoc && (
               <div className="cw-ocr-summary">
                 <div className="cw-ocr-meta-row">
-                  <strong className="mono">{ocrDoc.filename}</strong>
+                  <strong className="mono">{formatDisplayNamesInText(ocrDoc.filename)}</strong>
                   <span>
                     {ocrDoc.pages.length} page · {ocrDoc.method}
                   </span>
@@ -851,7 +971,7 @@ export function ClinicalWorkspace({
                       className={`cw-cite-pill ocr-pill ${activeItemId === item.id ? "active" : ""}`}
                       onClick={() => openProvenance(item.id)}
                     >
-                      {item.citationLabel}
+                      {formatDisplayNamesInText(item.citationLabel)}
                     </button>
                   ))}
                 </div>
@@ -917,12 +1037,12 @@ export function ClinicalWorkspace({
             <div className="cw-prov-head">
               <div>
                 <div className="cw-prov-title">
-                  Source Provenance Verified · {activeProvenanceItem.citationLabel}
+                  Source Provenance Verified · {formatDisplayNamesInText(activeProvenanceItem.citationLabel)}
                 </div>
                 <div className="cw-prov-meta">
                   {activeProvenanceItem.provenance.kind === "ocr"
-                    ? `${activeProvenanceItem.provenance.filename} · Page ${activeProvenanceItem.provenance.page}, Line ${activeProvenanceItem.provenance.lineStart} (§${activeProvenanceItem.provenance.section})`
-                    : `FHIR R4 ${activeProvenanceItem.provenance.resourceType}/${activeProvenanceItem.provenance.fhirId}${activeProvenanceItem.provenance.sourcePath ? ` · ${activeProvenanceItem.provenance.sourcePath}` : ""}`}
+                    ? `${formatDisplayNamesInText(activeProvenanceItem.provenance.filename)} · Page ${activeProvenanceItem.provenance.page}, Line ${activeProvenanceItem.provenance.lineStart} (§${activeProvenanceItem.provenance.section})`
+                    : `FHIR R4 ${activeProvenanceItem.provenance.resourceType}/${activeProvenanceItem.provenance.fhirId}${activeProvenanceItem.provenance.sourcePath ? ` · ${formatDisplayNamesInText(activeProvenanceItem.provenance.sourcePath)}` : ""}`}
                 </div>
               </div>
               <button
@@ -954,14 +1074,14 @@ export function ClinicalWorkspace({
                         className={`cw-ocr-line ${isHit ? "highlighted" : ""}`}
                       >
                         <span className="cw-ocr-lineno">{lineNo}</span>
-                        <span>{line || " "}</span>
+                        <span>{formatDisplayNamesInText(line) || " "}</span>
                       </div>
                     );
                   })}
                 </div>
                 );
               })() : (
-                <pre className="cw-fhir-pre">{activeProvenanceItem.provenance.snippet}</pre>
+                <pre className="cw-fhir-pre">{formatDisplayNamesInText(activeProvenanceItem.provenance.snippet)}</pre>
               )}
             </div>
           </div>
@@ -979,33 +1099,35 @@ export function ClinicalWorkspace({
           {criticalCount > 0 && <span className="ev-tab-count">{criticalCount}</span>}
         </button>
       ) : (
-        <aside className="ev-sidebar" aria-label="MediSync Clinical AI Sidebar" data-testid="clinical-ai-sidebar">
+        <aside ref={tourRef} className="ev-sidebar" aria-label="MediSync Clinical AI Sidebar" data-testid="clinical-ai-sidebar" data-tour={tour.phase}>
           <div className="ev-head">
             <div className="ev-brand">
-              <div className="ev-brand-dot" aria-hidden="true">
-                AI
-              </div>
+              <SidebarDuotoneIcon />
               <div>
                 <div className="ev-brand-title">MediSync Clinical AI</div>
                 <div className="ev-brand-sub">SMART Side-Panel · FHIR + OCR</div>
               </div>
             </div>
-            <button
-              type="button"
-              className="ev-icon-btn"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Collapse clinical AI sidebar"
-            >
-              Hide
-            </button>
+            <div className="ev-head-actions">
+              <TourReplay active={tour.active} onReplay={() => void playTour()} />
+              <HomeThemeToggle />
+              <button
+                type="button"
+                className="ev-icon-btn"
+                onClick={() => setSidebarOpen(false)}
+                aria-label="Collapse clinical AI sidebar"
+              >
+                Hide
+              </button>
+            </div>
           </div>
 
           <div className="ev-patient-strip">
             <div className="ev-patient-row">
               <span className="ev-patient-name" data-testid="sidebar-patient-name">
                 {activeSpecialtySnapshot
-                  ? activeSpecialtySnapshot.patient.name
-                  : activeContext.displayName}
+                  ? formatDisplayName(activeSpecialtySnapshot.patient.name)
+                  : formatDisplayName(activeContext.displayName)}
               </span>
               <span className="ev-route-pill">
                 FHIR → {activeContext.targetLabel}
@@ -1022,14 +1144,14 @@ export function ClinicalWorkspace({
               ) : (
                 <>
                   MRN {activeContext.mrn} · DOB {activeContext.birthDate ?? "—"} ·{" "}
-                  {activeContext.gender ?? "—"} · {activeContext.items.length} FHIR
-                  {ocrDoc ? ` + ${ocrDoc.extractedItems.length} OCR` : ""}
+                  {activeContext.gender ?? "—"} · <RollingCounter value={String(activeContext.items.length)} /> FHIR
+                  {ocrDoc ? <> + <RollingCounter value={String(ocrDoc.extractedItems.length)} /> OCR</> : ""}
                 </>
               )}
             </div>
           </div>
 
-          <div className="ev-tabs" role="tablist" aria-label="Sidebar sections">
+          <SlidingPillTrack activeKey={activeTab} className="ev-tabs" ariaLabel="Sidebar sections">
             <button
               type="button"
               role="tab"
@@ -1056,7 +1178,7 @@ export function ClinicalWorkspace({
               onClick={() => setActiveTab("conflicts")}
             >
               Alerts
-              {conflicts.length > 0 && <span className="ev-tab-count">{conflicts.length}</span>}
+              {conflicts.length > 0 && <span className="ev-tab-count"><RollingCounter value={String(conflicts.length)} /></span>}
             </button>
             <button
               type="button"
@@ -1070,11 +1192,12 @@ export function ClinicalWorkspace({
             >
               Note
             </button>
-          </div>
+          </SlidingPillTrack>
+
+          {activeTab === "chat" && <SafetyPanelStrip panel={safetyPanel} compact />}
 
           {activeTab === "chat" && (
             <div className="ev-suggested" aria-label="Suggested questions" data-testid="suggested-questions">
-              <div className="ev-suggested-label">Suggested questions</div>
               <div className="ev-suggested-chips">
                 {SUGGESTED_QUESTIONS[activeSpecialty ?? "chart"].map((q) => (
                   <button
@@ -1122,31 +1245,47 @@ export function ClinicalWorkspace({
             ))}
           </div>
 
+          <TourSteps phase={tour.phase} />
           <div className="ev-body">
             {activeTab === "chat" && (
               <>
-                {messages.map((m) => (
+                {messages.map((m) => m.retry ? (
+                  <ErrorState key={m.id} detail={formatDisplayNamesInText(m.text)} onRetry={() => void sendQuestion(m.retry!.question, m.retry!.action, m.retry!.snapshot, true)} />
+                ) : (
                   <div
                     key={m.id}
-                    className={`ev-msg ${m.role === "user" ? "ev-msg-user" : "ev-msg-ai"}`}
+                    className={`ev-msg ${m.role === "user" ? "ev-msg-user" : "ev-msg-ai tr-answer"}`}
                   >
+                    {m.provenanceKind === "deterministic" && (
+                      <StatusPill tone="verified" testId="badge-deterministic">
+                        Deterministic hard-route · aiUsed: false
+                      </StatusPill>
+                    )}
+                    {m.provenanceKind === "model" && (
+                      <StatusPill tone="neutral" testId="badge-model">
+                        Cited clinical answer
+                      </StatusPill>
+                    )}
                     {m.view ? (
                       <ProviderAnswer
                         view={m.view}
-                        activeItemId={activeItemId ?? snapshotVerifyId}
+                        activeItemId={litId ?? activeItemId ?? snapshotVerifyId}
                         onCite={openProvenance}
                       />
                     ) : (
                       <div className={m.streaming ? "ev-stream-live" : undefined} data-streaming={m.streaming ? "true" : undefined}>
-                        {m.text}
+                        {formatDisplayNamesInText(m.text)}
                         {m.streaming && <span className="ev-stream-caret" aria-hidden="true" />}
                       </div>
+                    )}
+                    {m.view?.headline.includes("Medication conflicts: none flagged") && (
+                      <EmptyState title="No conflicts found" detail="The safety panel checked every listed medication." testId="chat-no-conflicts" />
                     )}
                     {!m.view && m.bullets && m.bullets.length > 0 && (
                       <ul className="ev-bullets">
                         {m.bullets.map((b, idx) => (
                           <li key={idx} className="ev-bullet-li">
-                            <span>{b.text}</span>
+                            <span>{formatDisplayNamesInText(b.text)}</span>
                             {b.citations.length > 0 && (
                               <div className="ev-bullet-cites">
                                 {b.citations.map((c) => (
@@ -1156,7 +1295,7 @@ export function ClinicalWorkspace({
                                     className={`cw-cite-pill ${c.itemId.startsWith("ocr-") || c.itemId.startsWith("snap-ocr-") ? "ocr-pill" : ""} ${(activeItemId === c.itemId || snapshotVerifyId === c.itemId) ? "active" : ""}`}
                                     onClick={() => openProvenance(c.itemId)}
                                   >
-                                    [{c.label}]
+                                    [{formatDisplayNamesInText(c.label)}]
                                   </button>
                                 ))}
                               </div>
@@ -1165,12 +1304,43 @@ export function ClinicalWorkspace({
                         ))}
                       </ul>
                     )}
+                    {m.provenanceKind && m.id === [...messages].reverse().find((x) => x.provenanceKind)?.id && (
+                      <>
+                        {tour.phase === "streaming" && (
+                          <ul className="tr-chart" aria-label="Cited chart records">
+                            {[...new Map([...(m.citations ?? []), ...(m.view?.citations ?? []), ...(m.view?.rows ?? []).flatMap((r) => r.citations ?? []), ...(m.bullets ?? []).flatMap((b) => b.citations)].map((x) => [x.itemId, x])).values()]
+                              .slice(0, 3)
+                              .map((x) => (
+                                <li key={x.itemId} className={litId === x.itemId ? "tr-chart-card tr-lit" : "tr-chart-card"}>{formatDisplayNamesInText(x.label)}</li>
+                              ))}
+                          </ul>
+                        )}
+                        {(tour.phase === "conflict" || tour.phase === "inserting") && safetyPanel && (
+                          <TourConflictLink conflict={tourConflict(safetyPanel)} />
+                        )}
+                        <div className="tr-actions">
+                          <InsertNoteAction
+                            autoRun={autoInsert}
+                            onInsert={() => {
+                              const entry = m.view?.headline ?? m.text;
+                              setNoteText((prev) => (prev ? prev + "\n\n" : "") + formatDisplayNamesInText(entry));
+                              if (!autoInsert) window.setTimeout(() => setActiveTab("note"), 600);
+                            }}
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
                 ))}
-                {chatBusy && (
-                  <div className="ev-msg ev-msg-ai ev-msg-muted">
-                    Synthesizing grounded answer with FHIR &amp; OCR citations…
-                  </div>
+                {(tour.phase === "checking" || tour.phase === "sources") && (
+                  <TourChecking key={tour.run} total={activeSpecialtySnapshot?.evidence.length ?? activeContext.items.length} phase={tour.phase} />
+                )}
+                {tour.phase === "sources" && <TourSources sources={tourCards} />}
+                {chatBusy && !tour.active && (
+                  <>
+                    <ClinicalProcessingIndicator />
+                    <Skeleton lines={3} label="Loading answer" testId="answer-skeleton" />
+                  </>
                 )}
               </>
             )}
@@ -1179,7 +1349,7 @@ export function ClinicalWorkspace({
               <div className="cw-stack-sm">
                 {!ocrDoc ? (
                   <div className="ev-msg ev-msg-ai">
-                    <p>No scanned document loaded for {activeContext.displayName}.</p>
+                    <p>No scanned document loaded for {formatDisplayName(activeContext.displayName)}.</p>
                     <button
                       type="button"
                       className="cw-btn cw-btn-primary"
@@ -1193,7 +1363,7 @@ export function ClinicalWorkspace({
                   <>
                     <div className="ev-msg ev-msg-ai">
                       <strong className="mono cw-text-xs">
-                        {ocrDoc.filename}
+                        {formatDisplayNamesInText(ocrDoc.filename)}
                       </strong>
                       <span className="cw-muted-xs">
                         {ocrDoc.extractedItems.length} structured clinical facts extracted via{" "}
@@ -1207,7 +1377,7 @@ export function ClinicalWorkspace({
                             className={`cw-cite-pill ocr-pill ${activeItemId === item.id ? "active" : ""}`}
                             onClick={() => openProvenance(item.id)}
                           >
-                            {item.citationLabel}
+                            {formatDisplayNamesInText(item.citationLabel)}
                           </button>
                         ))}
                       </div>
@@ -1220,7 +1390,7 @@ export function ClinicalWorkspace({
             {activeTab === "conflicts" && (
               <div className="cw-conflict-list">
                 {conflicts.length === 0 ? (
-                  <div className="ev-msg ev-msg-ai">No conflicts detected for this chart.</div>
+                  <div className="ev-msg ev-msg-ai"><EmptyState testId="no-conflicts" title="No conflicts found" detail="Nothing in this chart tripped the conflict checks." /></div>
                 ) : (
                   conflicts.map((c) => (
                     <article key={c.id} className={`cw-conflict-item sev-${c.severity}`}>
@@ -1237,7 +1407,7 @@ export function ClinicalWorkspace({
                             className={`cw-cite-pill ${cite.id.startsWith("ocr-") ? "ocr-pill" : ""} ${activeItemId === cite.id ? "active" : ""}`}
                             onClick={() => openProvenance(cite.id)}
                           >
-                            [{cite.label}]
+                            [{formatDisplayNamesInText(cite.label)}]
                           </button>
                         ))}
                       </div>
@@ -1252,14 +1422,14 @@ export function ClinicalWorkspace({
                 <div className="cw-row-wrap">
                   <button
                     type="button"
-                    className={`cw-btn ${noteFormat === "transfer" ? "cw-btn-primary" : ""}`}
+                    className={`cw-btn ${noteFormat === "transfer" ? "cw-btn-selected" : ""}`} aria-pressed={noteFormat === "transfer"}
                     onClick={() => handleDraftNote("transfer")}
                   >
                     Transfer Summary
                   </button>
                   <button
                     type="button"
-                    className={`cw-btn ${noteFormat === "soap" ? "cw-btn-primary" : ""}`}
+                    className={`cw-btn ${noteFormat === "soap" ? "cw-btn-selected" : ""}`} aria-pressed={noteFormat === "soap"}
                     onClick={() => handleDraftNote("soap")}
                   >
                     SOAP Handoff
@@ -1308,7 +1478,8 @@ export function ClinicalWorkspace({
             <div className="ev-input-row">
               <input
                 type="text"
-                className="ev-input"
+                className="ev-input tr-input"
+                onFocus={interrupt}
                 placeholder="Ask across FHIR chart + scanned PDF…"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
@@ -1317,7 +1488,7 @@ export function ClinicalWorkspace({
               />
               <button
                 type="submit"
-                className="cw-btn cw-btn-primary"
+                className="cw-btn"
                 disabled={chatBusy || !inputText.trim()}
               >
                 Ask
@@ -1326,7 +1497,7 @@ export function ClinicalWorkspace({
             <div className="ev-footer">
               <span className="ev-model-badge" data-testid="model-badge">
                 <span className="ev-model-dot" aria-hidden="true" />
-                {providerLabel}
+                MediSync · Grounded in chart
               </span>
               <span>Synthetic data only</span>
             </div>

@@ -15,6 +15,7 @@ import type {
   SourceEhr,
 } from "@/lib/clinical-snapshot";
 import { SourceEhrBadge } from "./chest-pain-snapshot";
+import { formatDisplayName } from "@/lib/display-name";
 
 function VerifyButton({
   evidence,
@@ -116,7 +117,7 @@ export function ElderlyFallSnapshotPanel({
           <h2 id="fall-heading">Elderly Fall Instant Workup</h2>
         </div>
         <div className="cps-patient" data-testid="snapshot-patient">
-          <span className="cps-patient-name">{p.name}</span>
+          <span className="cps-patient-name">{formatDisplayName(p.name)}</span>
           <span className="cps-patient-meta">
             {p.age}
             {p.sex} · MRN {p.mrn} · {p.presentation}
@@ -300,7 +301,7 @@ export function ObgynSnapshotPanel({
           <h2 id="obgyn-heading">OB/GYN Instant Snapshot</h2>
         </div>
         <div className="cps-patient" data-testid="snapshot-patient">
-          <span className="cps-patient-name">{p.name}</span>
+          <span className="cps-patient-name">{formatDisplayName(p.name)}</span>
           <span className="cps-patient-meta">
             {p.age}
             {p.sex} · MRN {p.mrn} · {p.presentation}
@@ -485,7 +486,7 @@ export function PediatricsSnapshotPanel({
           <h2 id="peds-heading">Pediatrics Instant Snapshot</h2>
         </div>
         <div className="cps-patient" data-testid="snapshot-patient">
-          <span className="cps-patient-name">{p.name}</span>
+          <span className="cps-patient-name">{formatDisplayName(p.name)}</span>
           <span className="cps-patient-meta">
             {p.age}
             {p.sex} · MRN {p.mrn} · {p.presentation}

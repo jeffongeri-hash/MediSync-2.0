@@ -845,3 +845,5 @@
 .ev-stream-live { white-space: pre-wrap; }
 .ev-stream-caret { display: inline-block; width: 0.45em; height: 1em; margin-left: 2px; vertical-align: text-bottom; background: #0f766e; animation: ev-caret-blink 0.9s steps(2, start) infinite; }
 @keyframes ev-caret-blink { to { visibility: hidden; } }
+
+/* Deterministic safety panel above the sidebar chat */

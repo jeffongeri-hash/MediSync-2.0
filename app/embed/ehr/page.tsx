@@ -4,8 +4,12 @@ import { getDb } from "@/db";
 import { demoMode } from "@/security/roles";
 import { resolveClinicalAiProvider } from "@/lib/clinical-ai";
 import { loadDemoClinicalContexts } from "@/lib/clinical-chart";
+import { loadSafetyPanelSeeds } from "@/lib/safety-panel/load";
 import { buildAllSpecialtySnapshots } from "@/lib/clinical-snapshot";
 import { ClinicalWorkspace, type ComplaintView } from "../../demo/clinical-workspace";
+import { HomeThemeSync } from "../../home-theme-toggle";
+import "../../home.css";
+import "../../motion.css";
 import "./embed.css";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +32,15 @@ export default async function EhrEmbedPage({
     ? (q.view as ComplaintView)
     : "transfer";
   const patient = (q.patient ?? "").slice(0, 80) || undefined;
-  const contexts = await loadDemoClinicalContexts(getDb(), ehr);
+  const [contexts, safetyPanels] = await Promise.all([
+    loadDemoClinicalContexts(getDb(), ehr),
+    loadSafetyPanelSeeds(getDb()),
+  ]);
   const specialtySnapshots = buildAllSpecialtySnapshots();
 
   return (
-    <main className={`ehr-embed ehr-embed-${panel}`} data-ehr={ehr}>
+    <main className={`home-root ehr-embed ehr-embed-${panel}`} data-ehr={ehr}>
+      <HomeThemeSync />
       <div className="ehr-embed-banner">
         <strong>MediSync</strong> inside {ehr} · Synthetic data only
       </div>
@@ -42,6 +50,7 @@ export default async function EhrEmbedPage({
         specialtySnapshots={specialtySnapshots}
         initialPatientName={patient}
         initialView={view}
+        safetyPanels={safetyPanels}
       />
     </main>
   );

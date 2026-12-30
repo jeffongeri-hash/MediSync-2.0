@@ -1,4 +1,4 @@
-/* MediSync panel embedded in a local EHR chart. Hides the standalone site chrome. */
+/* MediSync panel embedded in a local EHR chart. Chrome-less, same card language as the site. */
 body:has(.ehr-embed) > .demo-banner,
 body:has(.ehr-embed) > .site-header,
 body:has(.ehr-embed) > .skip-link {
@@ -6,57 +6,412 @@ body:has(.ehr-embed) > .skip-link {
 }
 
 .ehr-embed {
+  --paper: var(--h-canvas);
+  --surface: var(--h-surface);
+  --ink: var(--h-ink);
+  --muted: var(--h-muted);
+  --rule: transparent;
+  --accent: var(--h-accent);
+  --accent-strong: var(--h-status-neutral-ink);
+  --accent-soft: var(--h-status-neutral-bg);
+  --code-bg: var(--h-recessed);
+  --shadow: var(--h-shadow-card);
+  --radius: 20px;
   min-height: 100vh;
-  background: #f6f8fa;
+  background: var(--h-stage-bg);
+  color: var(--h-ink);
 }
 
-.ehr-embed-banner {
-  display: none;
-}
+.ehr-embed-banner { display: none; }
 
-/* Sidebar panel: only the docked Evidently-style Clinical AI sidebar fills the frame. */
-.ehr-embed-sidebar .clinical-workspace {
-  display: none;
-}
+.ehr-embed-sidebar .clinical-workspace { display: none; }
 .ehr-embed-sidebar .ev-sidebar {
   position: absolute;
   inset: 0;
   width: 100%;
-  border-left: 0;
   box-shadow: none;
+  overflow-y: auto;
 }
-.ehr-embed-sidebar .ev-sidebar-launcher {
-  right: 0.75rem;
-  bottom: 0.75rem;
-}
+.ehr-embed-sidebar .ev-sidebar-launcher { right: 16px; bottom: 16px; }
 
-/* Snapshot panel: the cross-EHR workspace, sidebar docked beside it when the frame is wide. */
-.ehr-embed-snapshot .clinical-workspace {
-  margin: 0.75rem;
-  border-radius: 12px;
-}
-.ehr-embed-snapshot .demo-with-sidebar.sidebar-open {
-  padding-right: 0;
-}
-@media (min-width: 1100px) {
-  .ehr-embed-snapshot .demo-with-sidebar.sidebar-open {
-    padding-right: 384px;
-  }
-}
-
-/* Snapshot shown on its own inside the EHR: the docked AI sidebar sits beside the chart instead. */
+.ehr-embed-snapshot .clinical-workspace { margin: 16px; border-radius: 20px; }
+.ehr-embed-snapshot .demo-with-sidebar.sidebar-open { padding-right: 0; }
 .ehr-embed-snapshot .ev-sidebar,
-.ehr-embed-snapshot .ev-sidebar-launcher {
-  display: none !important;
+.ehr-embed-snapshot .ev-sidebar-launcher { display: none !important; }
+.ehr-embed-snapshot .demo-with-sidebar.sidebar-open { padding-right: 0 !important; }
+
+/* Sidebar shell */
+.ehr-embed .ev-sidebar {
+  background: var(--h-surface-elevated);
+  color: var(--h-ink);
+  border: none;
+  box-shadow: var(--h-shadow-stage);
+  padding: 16px;
+  gap: 12px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
-.ehr-embed-snapshot .demo-with-sidebar.sidebar-open {
-  padding-right: 0 !important;
+.ehr-embed .ev-sidebar > * { flex-shrink: 0; min-width: 0; }
+.ehr-embed .ev-sidebar-launcher {
+  background: var(--h-cta-bg);
+  color: var(--h-cta-ink);
+  border: none;
+  box-shadow: var(--h-shadow-btn);
+}
+.ehr-embed .ev-sidebar-launcher:hover { background: var(--h-cta-hover); }
+.ehr-embed .ev-head { padding: 0; border: none; background: transparent; gap: 8px; flex-wrap: wrap; }
+.ehr-embed .ev-brand { gap: 8px; min-width: 0; }
+.ehr-embed .ev-brand-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--h-ink);
+}
+.ehr-embed .ev-brand-sub { font-size: 0.8125rem; color: var(--h-muted); }
+.ehr-embed .ev-head-actions { display: flex; align-items: center; gap: 8px; }
+.ehr-embed .ev-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--h-muted);
+  border-radius: 9999px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 0.8125rem;
+}
+.ehr-embed .ev-icon-btn:hover { background: var(--h-chip-bg); color: var(--h-ink); }
+
+.ehr-embed .ev-patient-strip {
+  padding: 12px 16px;
+  background: var(--h-recessed);
+  border: none;
+  border-radius: 12px;
+  gap: 4px;
+}
+.ehr-embed .ev-patient-row { flex-wrap: wrap; gap: 8px; }
+.ehr-embed .ev-patient-name { font-size: 0.9375rem; font-weight: 600; color: var(--h-ink); }
+.ehr-embed .ev-route-pill {
+  border: none;
+  background: var(--h-status-neutral-bg);
+  color: var(--h-status-neutral-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 12px;
+  white-space: normal;
+}
+.ehr-embed .ev-patient-meta { font-size: 0.75rem; color: var(--h-muted); overflow-wrap: anywhere; }
+
+.ehr-embed .ev-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-recessed);
+}
+.ehr-embed .ev-tab {
+  border: none;
+  border-radius: 9999px;
+  padding: 8px 4px;
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+  gap: 4px;
+}
+.ehr-embed .ev-tab.active { background: var(--h-chip-active-bg); color: var(--h-chip-active-ink); }
+.ehr-embed .ev-tab-count {
+  font-size: 0.75rem;
+  background: #b91c1c;
+  color: #ffffff;
+  padding: 0 6px;
 }
 
-/* Compact grounded answers so several suggested-question answers fit in the docked panel. */
-.ev-msg { padding: 0.42rem 0.6rem; gap: 0.25rem; line-height: 1.35; }
-.ev-bullets { gap: 0.18rem; }
-.ev-bullet-li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.35rem; }
-.ev-body { gap: 0.4rem; }
-.cw-cite-pill { font-size: 0.62rem; padding: 0.04rem 0.3rem; }
-.ev-bullet-li > span { font-size: 0.7rem; }
+.ehr-embed .ev-suggested { padding: 0; border: none; background: transparent; }
+.ehr-embed .ev-suggested-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--h-muted);
+  margin-bottom: 8px;
+}
+.ehr-embed .ev-suggested-chips,
+.ehr-embed .ev-chips { gap: 8px; padding: 0; border: none; background: transparent; }
+.ehr-embed .ev-chip,
+.ehr-embed .ev-chip.ev-suggested-chip,
+.ehr-embed .ev-chip.cps-chip {
+  border: none;
+  background: var(--h-chip-bg);
+  color: var(--h-body);
+  border-radius: 9999px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+}
+.ehr-embed .ev-chip:hover:not(:disabled),
+.ehr-embed .ev-chip.ev-suggested-chip:hover:not(:disabled) {
+  background: var(--h-chip-hover);
+  color: var(--h-ink);
+}
+.ehr-embed .ev-chip.alert-chip { background: var(--h-status-blocked-bg); color: var(--h-status-blocked-ink); }
+
+.ehr-embed .ev-body {
+  flex: 1 0 auto;
+  overflow: visible;
+  padding: 0;
+  gap: 12px;
+  background: transparent;
+}
+.ehr-embed-workspace .ev-body { flex: 1 1 auto; overflow-y: auto; }
+
+.ehr-embed .ev-msg {
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ehr-embed .ev-msg .hp-status-pill { justify-self: start; white-space: normal; line-height: 1.2; }
+.ehr-embed .ev-msg-user {
+  background: transparent;
+  color: var(--h-muted);
+  align-self: stretch;
+  max-width: none;
+  padding: 0 8px;
+  font-weight: 500;
+}
+.ehr-embed .ev-msg-ai { background: var(--h-recessed); border: none; color: var(--h-body); }
+.ehr-embed .ev-bullets { list-style: none; padding: 0; gap: 8px; }
+.ehr-embed .ev-bullet-li {
+  background: var(--h-surface-elevated);
+  border-radius: 12px;
+  padding: 8px 12px;
+  gap: 8px;
+  box-shadow: var(--h-shadow-micro);
+}
+.ehr-embed .ev-bullet-cites { gap: 8px; }
+
+.ehr-embed .cw-cite-pill,
+.ehr-embed .cw-cite-pill.pv-pill {
+  border: none;
+  background: var(--h-status-neutral-bg);
+  color: var(--h-status-neutral-ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 4px 8px;
+  white-space: normal;
+  max-width: 100%;
+  text-align: left;
+}
+.ehr-embed .cw-cite-pill.ocr-pill { background: var(--h-status-verified-bg); color: var(--h-status-verified-ink); }
+.ehr-embed .cw-cite-pill:hover,
+.ehr-embed .cw-cite-pill.ocr-pill:hover { background: var(--h-chip-hover); color: var(--h-ink); }
+.ehr-embed .cw-cite-pill.active,
+.ehr-embed .cw-cite-pill.ocr-pill.active { background: var(--h-chip-active-bg); color: var(--h-chip-active-ink); }
+
+.ehr-embed .pv-answer { gap: 8px; }
+.ehr-embed .pv-head, .ehr-embed .pv-row-main { gap: 4px 8px; }
+.ehr-embed .pv-headline {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--h-ink);
+}
+.ehr-embed .pv-tone-alert .pv-headline { color: var(--h-mismatch-k); }
+.ehr-embed .pv-tone-positive .pv-headline { color: var(--h-status-verified-ink); }
+.ehr-embed .pv-tone-muted .pv-headline { color: var(--h-body); }
+.ehr-embed .pv-flag, .ehr-embed .pv-badge {
+  border: none;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  background: var(--h-status-neutral-bg);
+  color: var(--h-status-neutral-ink);
+}
+.ehr-embed .pv-flag-high { background: var(--h-status-blocked-bg); color: var(--h-status-blocked-ink); }
+.ehr-embed .pv-date, .ehr-embed .pv-qual { font-size: 0.8125rem; color: var(--h-muted); font-style: normal; }
+.ehr-embed .pv-line { font-size: 0.875rem; line-height: 1.6; color: var(--h-body); }
+.ehr-embed .pv-rows { gap: 8px; }
+.ehr-embed .pv-row {
+  border: none;
+  background: var(--h-surface-elevated);
+  border-radius: 12px;
+  padding: 8px 12px;
+  gap: 4px;
+  box-shadow: var(--h-shadow-micro);
+}
+.ehr-embed .pv-row-title { font-size: 0.875rem; font-weight: 700; color: var(--h-ink); }
+.ehr-embed .pv-row-detail { font-size: 0.8125rem; line-height: 1.45; color: var(--h-body); }
+.ehr-embed .pv-cites { gap: 4px; flex-shrink: 1; max-width: 100%; }
+.ehr-embed .ev-stream-caret { background: var(--h-accent); }
+
+.ehr-embed .ev-composer {
+  position: sticky;
+  bottom: -16px;
+  z-index: 2;
+  margin: 0 -16px -16px;
+  padding: 12px 16px 16px;
+  border: none;
+  background: var(--h-surface-elevated);
+  gap: 8px;
+}
+.ehr-embed .ev-input-row { gap: 8px; }
+.ehr-embed input.ev-input {
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-recessed);
+  color: var(--h-ink);
+  font-size: 0.875rem;
+  padding: 12px 16px;
+  min-height: 44px;
+}
+.ehr-embed input.ev-input::placeholder { color: var(--h-muted); opacity: 1; }
+.ehr-embed input.ev-input:focus { outline: 2px solid var(--h-accent); background: var(--h-recessed); }
+.ehr-embed .ev-footer { font-size: 0.75rem; color: var(--h-muted); flex-wrap: wrap; gap: 8px; }
+.ehr-embed .ev-model-badge {
+  border: none;
+  background: var(--h-mono-bg);
+  color: var(--h-body);
+  padding: 4px 8px;
+  gap: 8px;
+}
+.ehr-embed .ev-model-dot { background: var(--h-dot-green); }
+
+.ehr-embed .cw-btn {
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-chip-bg);
+  color: var(--h-ink);
+  font-size: 0.875rem;
+  padding: 8px 16px;
+  min-height: 40px;
+}
+.ehr-embed .cw-btn:hover:not(:disabled) { background: var(--h-chip-hover); }
+.ehr-embed .cw-btn:disabled { opacity: 1; color: var(--h-muted); }
+.ehr-embed .cw-btn-primary { background: var(--h-cta-bg); color: var(--h-cta-ink); }
+.ehr-embed .cw-btn-primary:hover:not(:disabled) { background: var(--h-cta-hover); }
+.ehr-embed .cw-btn-primary:disabled { background: var(--h-chip-bg); color: var(--h-muted); }
+.ehr-embed .cw-btn-soft { background: var(--h-status-neutral-bg); color: var(--h-status-neutral-ink); }
+.ehr-embed .cw-btn-soft:hover:not(:disabled) { background: var(--h-chip-hover); }
+
+.ehr-embed .cw-conflict-list { gap: 12px; }
+.ehr-embed .cw-conflict-item,
+.ehr-embed .cw-conflict-item.sev-info {
+  border: none;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--h-recessed);
+  gap: 8px;
+}
+.ehr-embed .cw-conflict-item.sev-critical { background: var(--h-mismatch-bg); }
+.ehr-embed .cw-conflict-item.sev-warning { background: var(--h-status-caution-bg); }
+.ehr-embed .cw-conflict-title { font-size: 0.9375rem; color: var(--h-ink); }
+.ehr-embed .cw-conflict-detail { font-size: 0.875rem; color: var(--h-body); line-height: 1.5; }
+.ehr-embed .cw-conflict-rec { font-size: 0.8125rem; color: var(--h-status-verified-ink); }
+.ehr-embed .cw-sev-badge { font-size: 0.75rem; padding: 4px 8px; }
+.ehr-embed .cw-sev-badge.critical { background: var(--h-status-blocked-bg); color: var(--h-status-blocked-ink); }
+.ehr-embed .cw-sev-badge.warning { background: var(--h-surface-elevated); color: var(--h-status-caution-ink); }
+.ehr-embed .cw-sev-badge.info { background: var(--h-status-neutral-bg); color: var(--h-status-neutral-ink); }
+
+.ehr-embed .ev-note-textarea {
+  border: none;
+  border-radius: 12px;
+  background: var(--h-recessed);
+  color: var(--h-ink);
+  font-size: 0.8125rem;
+  padding: 16px;
+}
+.ehr-embed .ev-note-confirm {
+  border: none;
+  border-radius: 12px;
+  background: var(--h-status-verified-bg);
+  color: var(--h-status-verified-ink);
+  font-size: 0.8125rem;
+  padding: 12px 16px;
+}
+.ehr-embed .cw-text-xs, .ehr-embed .cw-pill-xs { font-size: 0.8125rem; }
+.ehr-embed .cw-muted-xs, .ehr-embed .cw-ocr-meta-row { font-size: 0.8125rem; color: var(--h-muted); }
+
+/* Workspace panel */
+.ehr-embed .clinical-workspace { border: none; border-radius: 20px; padding: 24px; }
+.ehr-embed .cw-header { border: none; padding-bottom: 0; }
+.ehr-embed .cw-eyebrow { text-transform: none; letter-spacing: 0; color: var(--h-muted); font-size: 0.8125rem; }
+.ehr-embed .cw-select { border: none; border-radius: 9999px; background: var(--h-recessed); color: var(--h-ink); }
+.ehr-embed .cw-card { border: none; background: var(--h-recessed); }
+.ehr-embed .cw-dropzone { border: none; border-radius: 12px; background: var(--h-surface-elevated); }
+.ehr-embed .cw-provenance { border: none; background: var(--h-surface-elevated); box-shadow: var(--h-shadow-card); }
+.ehr-embed .cw-prov-head { border: none; background: var(--h-recessed); }
+.ehr-embed .cw-prov-title { color: var(--h-ink); }
+.ehr-embed .cw-prov-meta { color: var(--h-muted); }
+.ehr-embed .cw-prov-body { background: var(--h-recessed); color: var(--h-body); }
+.ehr-embed .cw-fhir-pre { color: var(--h-body); }
+.ehr-embed .cw-ocr-lineno { color: var(--h-muted); }
+.ehr-embed .cw-error-text, .ehr-embed .cw-conflict-summary.has-critical { color: var(--h-status-blocked-ink); }
+.ehr-embed .cw-conflict-summary { color: var(--h-status-verified-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ehr-embed .ev-stream-caret { animation: none; }
+}
+
+.ehr-embed .sp-panel .hp-tile { padding: 12px 16px; }
+.ehr-embed .sp-cc .hp-tile-value { font-size: 0.9375rem; }
+.ehr-embed-workspace .ev-sidebar { overflow-y: auto; }
+.ehr-embed-workspace .ev-body { flex: 1 0 auto; overflow: visible; }
+
+/* Round-two craft: 16/40 rhythm, one accent, no nested cards, no uppercase labels. */
+.ehr-embed .ev-sidebar { gap: 16px; }
+.ehr-embed .hp-duotone-icon { width: 20px; height: 20px; }
+.ehr-embed .hp-duotone-icon [fill="#DBEAFE"] { fill: var(--h-mono-bg); }
+.ehr-embed .hp-duotone-icon [fill="#1D4ED8"] { fill: var(--h-ink); }
+.ehr-embed .hp-duotone-icon [fill="#60A5FA"] { fill: var(--h-sep); }
+.ehr-embed .hp-duotone-icon [stroke="#FFFFFF"] { stroke: var(--h-surface-elevated); }
+.ehr-embed .ev-brand-title { font-weight: 600; }
+.ehr-embed .ev-patient-strip { border: none; border-radius: 12px; padding: 16px; }
+.ehr-embed .ev-route-pill { background: transparent; color: var(--h-muted); padding: 0; font-weight: 400; }
+.ehr-embed .ev-patient-meta { font-size: 0.8125rem; }
+.ehr-embed .ev-tabs .ms-pill-floating-thumb { background: var(--h-surface-elevated); box-shadow: var(--h-shadow-float); }
+.ehr-embed .ev-tab.active,
+.ehr-embed .ev-tabs.ms-pill-track[data-pill-ready="true"] > [role="tab"][aria-selected="true"],
+.ehr-embed .ev-tabs.ms-pill-track[data-pill-ready="true"] > [role="tab"][aria-selected="true"]:hover { color: var(--h-accent); }
+.ehr-embed .ev-tab-count { background: var(--h-status-blocked-bg); color: var(--h-status-blocked-ink); border-radius: 9999px; }
+.ehr-embed .sp-panel .hp-tile { padding: 16px; }
+.ehr-embed .sp-cc .hp-tile-value { font-size: 1rem; }
+.ehr-embed .ev-body { gap: 16px; }
+.ehr-embed .ev-msg { font-size: 1rem; gap: 16px; }
+.ehr-embed .ev-msg-user { align-self: flex-end; max-width: 88%; background: var(--h-recessed); color: var(--h-ink); padding: 12px 16px; font-weight: 400; }
+.ehr-embed .ev-msg-ai { background: transparent; padding: 0; }
+.ehr-embed .ev-msg-ai .ms-insert { align-self: flex-start; justify-self: start; }
+.ehr-embed .ev-bullet-li, .ehr-embed .pv-row { background: var(--h-recessed); box-shadow: none; border: none; border-radius: 12px; padding: 16px; }
+.ehr-embed .pv-answer, .ehr-embed .pv-rows { gap: 16px; }
+.ehr-embed .pv-headline { font-size: 1rem; font-weight: 600; }
+.ehr-embed .pv-line { font-size: 1rem; }
+.ehr-embed .pv-row-title { font-weight: 600; }
+.ehr-embed .cw-cite-pill,
+.ehr-embed .cw-cite-pill.pv-pill,
+.ehr-embed .cw-cite-pill.ocr-pill { background: var(--h-mono-bg); color: var(--h-body); border-radius: 9999px; }
+.ehr-embed .cw-cite-pill.active,
+.ehr-embed .cw-cite-pill.ocr-pill.active { background: var(--h-status-neutral-bg); color: var(--h-status-neutral-ink); }
+.ehr-embed .hp-status-neutral { background: var(--h-mono-bg); color: var(--h-body); }
+.ehr-embed .hp-status-neutral .hp-dot-blue { background: var(--h-muted); }
+.ehr-embed .cw-sev-badge, .ehr-embed .pv-flag, .ehr-embed .pv-badge { text-transform: none; letter-spacing: 0; border-radius: 9999px; font-weight: 600; }
+.ehr-embed .cw-sev-badge.info { background: var(--h-mono-bg); color: var(--h-body); }
+.ehr-embed .cw-conflict-list { gap: 16px; }
+.ehr-embed .cw-conflict-item { border: none; border-radius: 12px; padding: 16px; }
+.ehr-embed .cw-btn { border-radius: 9999px; }
+.ehr-embed .cw-btn-soft { background: var(--h-chip-bg); color: var(--h-ink); }
+.ehr-embed .cw-btn-selected { background: var(--h-status-neutral-bg); color: var(--h-status-neutral-ink); }
+.ehr-embed .ev-composer { border: none; }
+.ehr-embed input.ev-input { font-size: 1rem; }
+.ehr-embed .ev-footer { font-size: 0.8125rem; }
+.ehr-embed .ev-model-badge { background: transparent; padding: 0; color: var(--h-muted); }
+.ehr-embed .cw-card { border-radius: 12px; }
+.ehr-embed .cw-provenance { border-radius: 20px; }
+.ehr-embed .cw-eyebrow { display: none; }
+.ehr-embed .ev-note-textarea, .ehr-embed .ev-note-confirm { border-radius: 12px; border: none; }
+.ehr-embed .ev-icon-btn { border-radius: 9999px; }
+.ehr-embed .pv-badge { background: var(--h-status-caution-bg); color: var(--h-status-caution-ink); }

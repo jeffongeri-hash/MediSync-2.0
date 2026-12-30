@@ -7,6 +7,7 @@ import { transferTargets, TransferTargetError, type Delivery } from "@/export/de
 import { FlowArrow } from "../brand";
 import { approveAndSend, startDryRun } from "./actions";
 import { PendingProbe, SubmitButton, TransferPipeline, TransferProgressProvider } from "./progress";
+import { formatDisplayName } from "@/lib/display-name";
 
 type TypeRow = {
   type: string;
@@ -143,7 +144,7 @@ export async function TransferSection({
             >
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.displayName ?? p.id}
+                  {p.displayName ? formatDisplayName(p.displayName) : p.id}
                 </option>
               ))}
             </select>
@@ -182,7 +183,7 @@ export async function TransferSection({
 
         <TransferPipeline
           patientName={
-            dry?.patient.displayName ?? patients[0]?.displayName ?? "the selected patient"
+            formatDisplayName(dry?.patient.displayName ?? patients[0]?.displayName) || "the selected patient"
           }
           sourceSystem={dry?.patient.sourceSystem ?? null}
           targetProfile={dry?.targetProfile ?? null}
@@ -215,7 +216,7 @@ export async function TransferSection({
         {dry ? (
           <div className="dry-run">
             <h3>
-              Dry run for {dry.patient.displayName ?? "patient"}: {dry.patient.sourceSystem} →{" "}
+              Dry run for {dry.patient.displayName ? formatDisplayName(dry.patient.displayName) : "patient"}: {dry.patient.sourceSystem} →{" "}
               {dry.targetProfile}
             </h3>
             {dry.status !== "SUCCEEDED" || !dry.dryRun ? (

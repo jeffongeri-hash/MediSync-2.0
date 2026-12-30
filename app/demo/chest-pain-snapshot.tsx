@@ -11,6 +11,7 @@ import type {
   SourceEhr,
 } from "@/lib/clinical-snapshot";
 import "./chest-pain-snapshot.css";
+import { formatDisplayName } from "@/lib/display-name";
 
 export function sourceEhrClass(ehr: SourceEhr): string {
   switch (ehr) {
@@ -206,7 +207,7 @@ export function ChestPainSnapshotPanel({
           <h2 id="cps-heading">Chest Pain Instant Workup</h2>
         </div>
         <div className="cps-patient" data-testid="snapshot-patient">
-          <span className="cps-patient-name">{p.name}</span>
+          <span className="cps-patient-name">{formatDisplayName(p.name)}</span>
           <span className="cps-patient-meta">
             {p.age}
             {p.sex} · MRN {p.mrn} · {p.presentation}
