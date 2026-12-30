@@ -5,6 +5,8 @@ import type { CapabilitySummary } from "@/smart/capability";
 import type { SmartSession } from "@/smart/session";
 import { buildWritePackage, loadWriteItems } from "@/smart/writeback";
 import { commitAccepted } from "../actions";
+import { Group } from "../../app-shell";
+import { StatusPill } from "../../site-icons";
 import { CommitButton } from "./commit-button";
 
 export async function WriteBack({
@@ -27,50 +29,47 @@ export async function WriteBack({
   });
   const viaFhir = pkg.candidates.filter((c) => c.path === "fhir").length;
   return (
-    <section aria-labelledby="writeback-h">
-      <h2 id="writeback-h">Write-back</h2>
-      <form action={commitAccepted}>
-        <input type="hidden" name="patientId" value={patientId} />
-        <input type="hidden" name="runId" value={runId} />
-        <CommitButton />
-      </form>
-      <p className="section-lede">
-        {pkg.candidates.length === 0
+    <Group
+      id="writeback-h"
+      title="Write-back"
+      className="au-writeback"
+      lede={
+        pkg.candidates.length === 0
           ? "No accepted or edited line would change the chart yet."
           : `${pkg.candidates.length} line(s) would change the chart: ${viaFhir} by a FHIR write the server declares, ${
               pkg.candidates.length - viaFhir
-            } only through the export package.`}{" "}
-        <a href={`/smart/writeback/${runId}`}>Download the package (JSON)</a>
-      </p>
+            } only through the export package.`
+      }
+    >
       {pkg.candidates.length > 0 ? (
-        <div className="table-scroll">
-          <table className="ledger">
-            <thead>
-              <tr>
-                <th scope="col">Line</th>
-                <th scope="col">Decision</th>
-                <th scope="col">Would</th>
-                <th scope="col">Path</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pkg.candidates.map((c) => (
-                <tr key={c.itemId}>
-                  <th scope="row">{c.display}</th>
-                  <td>{c.decision}</td>
-                  <td className="mono">
-                    {c.interaction} {c.resourceType}
-                  </td>
-                  <td>
-                    {c.path === "fhir" ? "FHIR write" : "Export package only"}{" "}
-                    <span className="row-meta">{c.reason}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="au-list">
+          {pkg.candidates.map((c, i) => (
+            <li key={c.itemId} className="au-row au-rise" data-i={Math.min(i, 8)}>
+              <div className="au-row-body">
+                <p className="au-row-title">{c.display}</p>
+                <p className="au-code">
+                  {c.interaction} {c.resourceType}
+                </p>
+                <p className="au-sub">{c.reason}</p>
+              </div>
+              <span className="au-stat">{c.decision}</span>
+              <StatusPill tone={c.path === "fhir" ? "verified" : "neutral"}>
+                {c.path === "fhir" ? "FHIR write" : "Export package only"}
+              </StatusPill>
+            </li>
+          ))}
+        </ul>
       ) : null}
-    </section>
+      <div className="au-actions">
+        <form action={commitAccepted}>
+          <input type="hidden" name="patientId" value={patientId} />
+          <input type="hidden" name="runId" value={runId} />
+          <CommitButton />
+        </form>
+        <a className="au-btn" data-variant="quiet" href={`/smart/writeback/${runId}`}>
+          Download the package (JSON)
+        </a>
+      </div>
+    </Group>
   );
 }

@@ -1,0 +1,809 @@
+/* MediSync Studio Motion Primitives
+ * 100% CSP-compliant (zero inline style attributes), WCAG 2.1 AA, respects prefers-reduced-motion.
+ */
+
+:root {
+  --ms-ease-spring: cubic-bezier(0.32, 1.24, 0.44, 1);
+  --ms-ease-snappy: cubic-bezier(0.22, 1.16, 0.36, 1);
+  --ms-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ms-verified-bg: #047857;
+  --ms-verified-hover: #065f46;
+  --ms-verified-ink: #ffffff;
+  --ms-verified-shadow: 0 8px 20px rgba(4, 120, 87, 0.24), 0 2px 6px rgba(4, 120, 87, 0.14);
+  --ms-progress-track: #e6ebf5;
+  --ms-progress-fill: linear-gradient(90deg, #1d4ed8 0%, #2563eb 65%, #059669 100%);
+  --ms-wave-bar: #1d4ed8;
+  --ms-wave-bar-alt: #059669;
+  --ms-theme-track: #eceff5;
+  --ms-theme-thumb: #ffffff;
+}
+
+:root[data-home-theme="dark"] {
+  --ms-verified-bg: #047857;
+  --ms-verified-hover: #065f46;
+  --ms-verified-ink: #ffffff;
+  --ms-verified-shadow: 0 10px 24px rgba(5, 150, 105, 0.32), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --ms-progress-track: #1f2737;
+  --ms-progress-fill: linear-gradient(90deg, #3b82f6 0%, #60a5fa 60%, #10b981 100%);
+  --ms-wave-bar: #60a5fa;
+  --ms-wave-bar-alt: #34d399;
+  --ms-theme-track: #1b2231;
+  --ms-theme-thumb: #2b354b;
+}
+
+/* =========================================================================
+ * 1. Fluid Spring Light / Dark Theme Toggle
+ * ========================================================================= */
+.home-root .home-theme-switch,
+.demo-root .home-theme-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 34px);
+  align-items: center;
+  padding: 4px;
+  height: 42px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--ms-theme-track);
+  color: var(--h-ink);
+  cursor: pointer;
+  box-shadow: var(--h-shadow-float);
+  transition: background-color 220ms var(--ms-ease-smooth), transform 160ms var(--ms-ease-smooth);
+}
+
+.home-root .home-theme-switch:hover,
+.demo-root .home-theme-switch:hover {
+  transform: translateY(-1px);
+}
+
+.home-root .home-theme-switch:active,
+.demo-root .home-theme-switch:active {
+  transform: scale(0.97);
+}
+
+.home-theme-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--ms-theme-thumb);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.08);
+  transition: transform 340ms var(--ms-ease-spring), background-color 220ms var(--ms-ease-smooth);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.home-theme-switch[data-theme="dark"] .home-theme-thumb {
+  transform: translateX(34px);
+}
+
+.home-theme-slot {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 240ms var(--ms-ease-smooth), transform 340ms var(--ms-ease-spring);
+}
+
+.home-theme-switch[data-theme="light"] .home-theme-slot-sun {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.home-theme-switch[data-theme="light"] .home-theme-slot-moon {
+  opacity: 0.45;
+  transform: scale(0.86) rotate(-18deg);
+}
+
+.home-theme-switch[data-theme="dark"] .home-theme-slot-sun {
+  opacity: 0.45;
+  transform: scale(0.86) rotate(22deg);
+}
+
+.home-theme-switch[data-theme="dark"] .home-theme-slot-moon {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+/* =========================================================================
+ * 2. Sliding Pill Indicators (Spring Physics)
+ * ========================================================================= */
+
+/* 2a. Equal-width 2-item segmented controls (ht-toggle on /, tp-dir-group on /demo) */
+.ht-toggle-spring,
+.tp-dir-group-spring {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--h-recessed);
+}
+
+.ht-toggle-spring .ms-seg-thumb,
+.tp-dir-group-spring .ms-seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 9999px;
+  background: var(--h-chip-active-bg);
+  box-shadow: var(--h-shadow-micro);
+  transition: transform 340ms var(--ms-ease-spring), background-color 200ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tp-dir-group-spring .ms-seg-thumb {
+  background: var(--h-surface-elevated);
+  box-shadow: var(--h-shadow-float);
+}
+
+.ht-toggle-spring[data-active-index="1"] .ms-seg-thumb,
+.tp-dir-group-spring[data-active-index="1"] .ms-seg-thumb {
+  transform: translateX(100%);
+}
+
+.ht-toggle-spring .ht-toggle-btn,
+.tp-dir-group-spring .tp-dir-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ht-toggle-spring .ht-toggle-btn-active,
+.ht-toggle-spring .ht-toggle-btn-active:hover {
+  background: transparent;
+  box-shadow: none;
+  color: var(--h-chip-active-ink);
+}
+
+.tp-dir-group-spring .tp-dir-btn-active,
+.tp-dir-group-spring .tp-dir-btn-active:hover {
+  background: transparent;
+  box-shadow: none;
+  color: var(--h-ink);
+}
+
+/* 2b. Variable-width measured sliding pill (demo-spec-tabs on /demo, hp-chips on /) */
+.ms-pill-track {
+  position: relative;
+}
+
+.ms-pill-floating-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  background: var(--h-chip-active-bg);
+  box-shadow: var(--h-shadow-micro);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width, height;
+}
+
+.ms-pill-track[data-pill-ready="true"] .ms-pill-floating-thumb {
+  opacity: 1;
+}
+
+.ms-pill-track > [role="tab"] {
+  position: relative;
+  z-index: 1;
+}
+
+.ms-pill-track[data-pill-ready="true"] > [role="tab"][aria-selected="true"],
+.ms-pill-track[data-pill-ready="true"] > [role="tab"][aria-selected="true"]:hover {
+  background: transparent;
+  box-shadow: none;
+  color: var(--h-chip-active-ink);
+}
+
+/* 2c. 4-step transfer stepper sliding pill highlight */
+.tp-steps-spring {
+  position: relative;
+  padding: 5px;
+  border-radius: 20px;
+  background: var(--h-recessed);
+  gap: 8px;
+}
+
+.tp-step-slider {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: calc((100% - 10px - 24px) / 4);
+  height: calc(100% - 10px);
+  border-radius: 12px;
+  background: var(--h-surface-elevated);
+  box-shadow: var(--h-shadow-float);
+  transition: transform 360ms var(--ms-ease-spring);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tp-steps-spring[data-selected-step="0"] .tp-step-slider {
+  transform: translateX(0%);
+}
+.tp-steps-spring[data-selected-step="1"] .tp-step-slider {
+  transform: translateX(calc(100% + 8px));
+}
+.tp-steps-spring[data-selected-step="2"] .tp-step-slider {
+  transform: translateX(calc(200% + 16px));
+}
+.tp-steps-spring[data-selected-step="3"] .tp-step-slider {
+  transform: translateX(calc(300% + 24px));
+}
+
+.tp-steps-spring .tp-step-item {
+  position: relative;
+  z-index: 1;
+}
+
+.tp-steps-spring .tp-step {
+  background: transparent;
+  box-shadow: none;
+}
+
+.tp-steps-spring .tp-step:hover {
+  background: transparent;
+  transform: translateY(-1px);
+}
+
+.tp-steps-spring .tp-step-active {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+@media (max-width: 720px) {
+  .tp-steps-spring .tp-step-slider {
+    width: calc((100% - 10px - 8px) / 2);
+    height: calc((100% - 10px - 8px) / 2);
+  }
+  .tp-steps-spring[data-selected-step="0"] .tp-step-slider {
+    transform: translate(0%, 0%);
+  }
+  .tp-steps-spring[data-selected-step="1"] .tp-step-slider {
+    transform: translate(calc(100% + 8px), 0%);
+  }
+  .tp-steps-spring[data-selected-step="2"] .tp-step-slider {
+    transform: translate(0%, calc(100% + 8px));
+  }
+  .tp-steps-spring[data-selected-step="3"] .tp-step-slider {
+    transform: translate(calc(100% + 8px), calc(100% + 8px));
+  }
+}
+
+/* =========================================================================
+ * 3. Stateful Morphing Transfer Button
+ * ========================================================================= */
+.tp-run-btn-morph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 212px;
+  min-height: 44px;
+  padding: 11px 22px;
+  border: none;
+  border-radius: 9999px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--h-cta-bg);
+  color: var(--h-cta-ink);
+  box-shadow: var(--h-shadow-btn);
+  transition:
+    background-color 280ms var(--ms-ease-smooth),
+    box-shadow 280ms var(--ms-ease-smooth),
+    transform 180ms var(--ms-ease-spring),
+    min-width 280ms var(--ms-ease-spring);
+}
+
+.tp-run-btn-morph:hover:not(:disabled) {
+  background: var(--h-cta-hover);
+  transform: translateY(-1px);
+}
+
+.tp-run-btn-morph:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.tp-run-btn-morph[data-state="running"] {
+  background: var(--h-cta-bg);
+  opacity: 0.94;
+  cursor: wait;
+  transform: scale(0.985);
+}
+
+.tp-run-btn-morph[data-state="verified"] {
+  background: var(--ms-verified-bg);
+  color: var(--ms-verified-ink);
+  box-shadow: var(--ms-verified-shadow);
+}
+
+.tp-run-btn-morph[data-state="verified"]:hover {
+  background: var(--ms-verified-hover);
+  transform: translateY(-1px);
+}
+
+.tp-btn-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: ms-spin 720ms linear infinite;
+  flex-shrink: 0;
+}
+
+.tp-btn-check {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.tp-btn-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: ms-check-draw 380ms var(--ms-ease-smooth) forwards;
+}
+
+.tp-btn-label {
+  display: inline-block;
+  animation: ms-label-in 240ms var(--ms-ease-smooth);
+}
+
+@keyframes ms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ms-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ms-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================================================
+ * 4. Vertically Rolling Digit Counters (Odometer / Slot Roll)
+ * ========================================================================= */
+.ms-roll-counter {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-roll-visual {
+  display: inline-flex;
+  align-items: baseline;
+  line-height: 1.2;
+}
+
+.ms-roll-slot {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: 1.2em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.ms-roll-strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 640ms var(--ms-ease-snappy);
+  will-change: transform;
+}
+
+.ms-roll-strip[data-stagger="0"] { transition-delay: 0ms; }
+.ms-roll-strip[data-stagger="1"] { transition-delay: 35ms; }
+.ms-roll-strip[data-stagger="2"] { transition-delay: 70ms; }
+.ms-roll-strip[data-stagger="3"] { transition-delay: 105ms; }
+.ms-roll-strip[data-stagger="4"] { transition-delay: 140ms; }
+.ms-roll-strip[data-stagger="5"] { transition-delay: 175ms; }
+
+.ms-roll-strip[data-digit="0"] { transform: translateY(0%); }
+.ms-roll-strip[data-digit="1"] { transform: translateY(-10%); }
+.ms-roll-strip[data-digit="2"] { transform: translateY(-20%); }
+.ms-roll-strip[data-digit="3"] { transform: translateY(-30%); }
+.ms-roll-strip[data-digit="4"] { transform: translateY(-40%); }
+.ms-roll-strip[data-digit="5"] { transform: translateY(-50%); }
+.ms-roll-strip[data-digit="6"] { transform: translateY(-60%); }
+.ms-roll-strip[data-digit="7"] { transform: translateY(-70%); }
+.ms-roll-strip[data-digit="8"] { transform: translateY(-80%); }
+.ms-roll-strip[data-digit="9"] { transform: translateY(-90%); }
+
+.ms-roll-num {
+  height: 1.2em;
+  line-height: 1.2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-roll-sep {
+  display: inline-block;
+  line-height: 1.2em;
+  white-space: pre;
+}
+
+/* =========================================================================
+ * 5. Morphing Referral-Fax PDF Upload & Verification Pill
+ * ========================================================================= */
+.fax-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--h-recessed);
+  overflow: hidden;
+  transition:
+    background-color 280ms var(--ms-ease-smooth),
+    box-shadow 280ms var(--ms-ease-smooth),
+    transform 200ms var(--ms-ease-spring);
+}
+
+.fax-pill[data-drag="true"] {
+  background: var(--h-chip-hover);
+  box-shadow: var(--h-shadow-float);
+  transform: scale(1.008);
+}
+
+.fax-pill[data-state="verified"] {
+  background: var(--h-surface-elevated);
+  box-shadow: var(--h-shadow-micro);
+}
+
+.fax-pill-progress-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--ms-progress-track);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.fax-pill[data-state="uploading"] .fax-pill-progress-bg {
+  opacity: 1;
+}
+
+.fax-pill-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ms-progress-fill);
+  opacity: 0.16;
+  transition: width 260ms var(--ms-ease-smooth);
+}
+
+.fax-pill-progress-fill[data-pct="0"] { width: 0%; }
+.fax-pill-progress-fill[data-pct="20"] { width: 20%; }
+.fax-pill-progress-fill[data-pct="45"] { width: 45%; }
+.fax-pill-progress-fill[data-pct="72"] { width: 72%; }
+.fax-pill-progress-fill[data-pct="92"] { width: 92%; }
+.fax-pill-progress-fill[data-pct="100"] { width: 100%; }
+
+.fax-pill-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fax-pill-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.fax-pill-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fax-pill-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--h-ink);
+  line-height: 1.3;
+}
+
+.fax-pill-sub {
+  font-size: 0.75rem;
+  color: var(--h-muted);
+  line-height: 1.3;
+}
+
+.fax-pill-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fax-pill-btn {
+  border: none;
+  border-radius: 9999px;
+  padding: 7px 14px;
+  min-height: 34px;
+  background: var(--h-surface-elevated);
+  color: var(--h-ink);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--h-shadow-micro);
+  transition: background-color 160ms ease, transform 160ms var(--ms-ease-spring);
+  white-space: nowrap;
+}
+
+.fax-pill-btn:hover {
+  background: var(--h-chip-hover);
+  transform: translateY(-1px);
+}
+
+.fax-pill-btn:active {
+  transform: scale(0.97);
+}
+
+.fax-pill-upload-link {
+  border: none;
+  background: transparent;
+  color: var(--h-muted);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+  white-space: nowrap;
+}
+
+.fax-pill-upload-link:hover {
+  color: var(--h-ink);
+  background: var(--h-chip-bg);
+}
+
+.fax-pill-pct {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--h-ink);
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: var(--h-surface-elevated);
+  box-shadow: var(--h-shadow-micro);
+}
+
+@media (max-width: 640px) {
+  .fax-pill {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fax-pill-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* =========================================================================
+ * 6. Subtle Clinical AI Processing Indicator (Sidebar)
+ * ========================================================================= */
+.sb-processing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--h-surface-elevated);
+  box-shadow: var(--h-shadow-micro);
+  animation: ms-label-in 200ms var(--ms-ease-smooth);
+}
+
+.sb-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.sb-wave-bar {
+  width: 3px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ms-wave-bar);
+  animation: ms-clinical-wave 1050ms var(--ms-ease-smooth) infinite;
+}
+
+.sb-wave-bar-1 { animation-delay: 0ms; }
+.sb-wave-bar-2 { animation-delay: 120ms; background: var(--ms-wave-bar-alt); }
+.sb-wave-bar-3 { animation-delay: 240ms; }
+.sb-wave-bar-4 { animation-delay: 360ms; background: var(--ms-wave-bar-alt); }
+.sb-wave-bar-5 { animation-delay: 480ms; }
+
+.sb-processing-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sb-processing-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--h-ink);
+}
+
+.sb-processing-sub {
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+@keyframes ms-clinical-wave {
+  0%, 100% {
+    height: 5px;
+    opacity: 0.45;
+  }
+  45% {
+    height: 17px;
+    opacity: 1;
+  }
+}
+
+/* =========================================================================
+ * Reduced Motion Compliance
+ * ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+  .home-theme-thumb,
+  .home-theme-slot,
+  .ht-toggle-spring .ms-seg-thumb,
+  .tp-dir-group-spring .ms-seg-thumb,
+  .tp-step-slider,
+  .tp-run-btn-morph,
+  .ms-roll-strip,
+  .fax-pill,
+  .fax-pill-progress-fill {
+    transition: none !important;
+  }
+
+  .tp-btn-spinner,
+  .tp-btn-check-path,
+  .tp-btn-label,
+  .sb-processing,
+  .sb-wave-bar {
+    animation: none !important;
+  }
+
+  .tp-btn-check-path {
+    stroke-dashoffset: 0;
+  }
+
+  .sb-wave-bar {
+    height: 11px;
+    opacity: 0.85;
+  }
+}
+
+/* =========================================================================
+ * 7. Round-two primitives: skeletons, empty/error states, insert action
+ * ========================================================================= */
+.ms-skeleton { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.ms-skel-line {
+  display: block;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--h-bar-track);
+  animation: ms-pulse 1400ms ease-in-out infinite;
+}
+.ms-skel-line:nth-child(1) { width: 56%; }
+.ms-skel-line:nth-child(2) { width: 92%; }
+.ms-skel-line:nth-child(3) { width: 74%; }
+@keyframes ms-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+.ms-empty { display: flex; align-items: flex-start; gap: 16px; min-width: 0; }
+.ms-empty-mark {
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--h-status-verified-bg);
+  color: var(--h-status-verified-ink);
+}
+.ms-empty-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ms-empty-title { font-size: 1rem; font-weight: 600; color: var(--h-ink); }
+.ms-empty-detail { font-size: 0.8125rem; line-height: 1.5; color: var(--h-muted); }
+
+.ms-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--h-mismatch-bg);
+}
+.ms-error-title { font-size: 1rem; font-weight: 600; color: var(--h-mismatch-k); }
+.ms-error-detail { font-size: 0.8125rem; line-height: 1.5; color: var(--h-mismatch-v); }
+
+.ms-quiet-btn {
+  appearance: none;
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-chip-bg);
+  color: var(--h-ink);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  min-height: 32px;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: background-color 160ms var(--ms-ease-smooth), transform 160ms var(--ms-ease-spring);
+}
+.ms-quiet-btn:hover:not(:disabled) { background: var(--h-chip-hover); }
+.ms-quiet-btn:active:not(:disabled) { transform: scale(0.97); }
+.ms-quiet-btn:disabled { color: var(--h-muted); cursor: default; }
+.ms-error .ms-quiet-btn { background: var(--h-surface-elevated); }
+
+.tp-run-btn-morph.ms-insert { min-width: 152px; min-height: 40px; padding: 8px 16px; }
+.ms-insert[data-tone="quiet"][data-state="idle"],
+.ms-insert[data-tone="quiet"][data-state="running"] {
+  background: var(--h-chip-bg);
+  color: var(--h-ink);
+  box-shadow: none;
+}
+.ms-insert[data-tone="quiet"][data-state="idle"]:hover { background: var(--h-chip-hover); }
+.ms-insert .tp-btn-spinner { border-color: currentColor; border-top-color: transparent; }
+
+.ms-badge-in { display: inline-flex; animation: ms-badge-in 360ms var(--ms-ease-spring) both; }
+@keyframes ms-badge-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-skel-line, .ms-badge-in { animation: none !important; }
+  .ms-quiet-btn { transition: none !important; }
+}

@@ -1,0 +1,163 @@
+/* Workspace-only additions for /demo and /sidebar. Surfaces, type and rhythm come from home.css. */
+.ws-root :focus-visible { outline-color: var(--h-accent); }
+.ws-root .hp-status-pill { white-space: normal; line-height: 1.2; max-width: 100%; }
+.ws-root .hp-mono-chip { max-width: 100%; overflow-wrap: anywhere; }
+.ws-root .hp-card { min-width: 0; }
+.ws-grid { align-items: start; }
+.ws-head-copy { display: flex; flex-direction: column; gap: 8px; flex: 1 1 320px; min-width: 0; }
+.ws-sub { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--h-muted); overflow-wrap: anywhere; }
+.ws-spec-tabs { flex-wrap: wrap; max-width: 100%; }
+.ws-spec-tabs .ht-toggle-btn { white-space: nowrap; }
+.ws-patient-pill { flex-wrap: wrap; max-width: 100%; }
+.ws-metric { min-width: 0; overflow-wrap: anywhere; gap: 8px; }
+.ws-metric .ms-roll-counter { max-width: 100%; }
+.ws-code { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; color: var(--h-muted); }
+.ws-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--h-accent);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  align-self: flex-start;
+  margin-top: auto;
+}
+.ws-prov-title { font-size: 0.875rem; font-weight: 700; color: var(--h-ink); }
+.ws-prov-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--h-body);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.ws-messages { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ws-question { padding: 0 8px; font-size: 0.875rem; }
+.ws-answer { flex: 0 0 auto; min-width: 0; overflow-wrap: anywhere; }
+.ws-row { flex-direction: column; align-items: flex-start; gap: 4px; border-radius: 12px; padding: 12px 16px; }
+.ws-row .hp-brief-text { min-width: 0; font-size: 0.875rem; }
+.ws-row-title { font-size: 0.875rem; font-weight: 700; color: var(--h-ink); }
+.ws-row-date { font-weight: 500; color: var(--h-muted); }
+.ws-row-cites { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ws-row-cite {
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 4px 8px;
+  white-space: normal;
+  text-align: left;
+  color: var(--h-status-neutral-ink);
+}
+.ws-cite {
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  max-width: 100%;
+}
+.ws-form { display: flex; gap: 8px; align-items: center; }
+.ws-root input.ws-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-recessed);
+  color: var(--h-ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  padding: 12px 16px;
+  min-height: 44px;
+}
+.ws-root input.ws-input::placeholder { color: var(--h-muted); opacity: 1; }
+.ws-send {
+  appearance: none;
+  border: none;
+  border-radius: 9999px;
+  background: var(--h-chip-bg);
+  color: var(--h-ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 12px 20px;
+  min-height: 44px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ms-ease-smooth), transform 160ms var(--ms-ease-spring);
+}
+.ws-send:hover:not(:disabled) { background: var(--h-chip-hover); transform: translateY(-1px); }
+.ws-send:disabled { color: var(--h-muted); cursor: default; }
+.ws-provider { margin: 0; }
+
+/* Transfer pipeline */
+.tp-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.tp-card .fax-pill { margin-bottom: 0; padding: 16px; border-radius: 12px; }
+.tp-card .fax-pill[data-state="verified"] { background: var(--h-bench-lead-bg); }
+.tp-card .fax-pill-title { font-size: 0.9375rem; }
+.tp-card .fax-pill-sub, .tp-card .fax-pill-btn, .tp-card .fax-pill-upload-link { font-size: 0.8125rem; }
+.tp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tp-step-item { display: flex; min-width: 0; }
+.tp-step {
+  width: 100%;
+  appearance: none;
+  border: none;
+  text-align: left;
+  font-family: inherit;
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.tp-step-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tp-step-num { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; font-weight: 500; color: var(--h-muted); }
+.tp-step-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--h-sep); }
+.tp-step-done .tp-step-dot { background: var(--h-dot-green); }
+.tp-step-warn .tp-step-dot { background: var(--h-dot-red); }
+.tp-step-running .tp-step-dot { background: var(--h-dot-blue); }
+.tp-step-label { font-family: "Plus Jakarta Sans", "Inter", sans-serif; font-size: 0.9375rem; font-weight: 700; color: var(--h-ink); line-height: 1.25; }
+.tp-step-meta { font-size: 0.8125rem; color: var(--h-muted); line-height: 1.4; }
+.tp-detail { background: var(--h-recessed); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.tp-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tp-detail-title { display: flex; align-items: center; gap: 12px; font-family: "Plus Jakarta Sans", "Inter", sans-serif; font-size: 1rem; font-weight: 700; color: var(--h-ink); }
+.tp-detail-icon { width: 32px; height: 32px; flex-shrink: 0; display: block; }
+.tp-detail-copy { margin: 0; font-size: 0.9375rem; line-height: 1.6; color: var(--h-body); }
+.tp-mismatch-box { background: var(--h-mismatch-bg); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.tp-mismatch-k { font-size: 0.8125rem; font-weight: 700; color: var(--h-mismatch-k); }
+.tp-mismatch-v { font-size: 0.875rem; color: var(--h-mismatch-v); line-height: 1.5; }
+.tp-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tp-meter { background: var(--h-surface-elevated); border-radius: 12px; padding: 16px; box-shadow: var(--h-shadow-micro); display: flex; flex-direction: column; gap: 8px; }
+.tp-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tp-meter-label { font-size: 0.875rem; font-weight: 700; color: var(--h-ink); }
+.tp-meter-val { font-family: "IBM Plex Mono", monospace; font-size: 0.8125rem; font-weight: 600; color: var(--h-status-verified-ink); }
+.tp-meter-track { height: 8px; border-radius: 9999px; background: var(--h-bar-track); overflow: hidden; }
+.tp-meter-fill { height: 100%; border-radius: 9999px; background: var(--h-bar-lead); transition: width 360ms ease; }
+.tp-meter-fill-100 { width: 100%; }
+.tp-meter-fill-98 { width: 98%; }
+.tp-meter-note { font-size: 0.8125rem; color: var(--h-muted); }
+
+@media (max-width: 720px) {
+  .tp-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .ws-spec-tabs { border-radius: 20px; }
+  .ws-patient-pill { border-radius: 12px; }
+  .tp-controls .ht-toggle, .tp-run-btn-morph { width: 100%; min-width: 0; }
+  .tp-controls .ht-toggle-btn { padding: 8px; }
+  .tp-step { padding: 12px; }
+  .tp-detail { padding: 16px; }
+  .tp-meters { grid-template-columns: minmax(0, 1fr); }
+  .tp-card .fax-pill-actions { flex-wrap: wrap; }
+}

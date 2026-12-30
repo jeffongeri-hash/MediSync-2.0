@@ -1,0 +1,1744 @@
+/* MediSync Marketing Homepage — Precision Clinical Craft (Light & Dark)
+ * Scoped strictly to / via body:has(.home-root) and .home* / .hp* / .ht* classes.
+ * Strict 8px spatial scale (8, 16, 24, 32, 48, 64, 96, 128).
+ * Consistent smooth corner radii (24px stages, 20px floating cards, 12px inner surfaces, 9999px pills).
+ * Depth via soft multi-layer diffuse shadows — zero 1px card borders, zero internal divider lines,
+ * zero dark glassmorphism blur gimmicks.
+ */
+
+body:has(.home-root) {
+  --h-canvas: #f5f7fa;
+  --h-surface: #ffffff;
+  --h-surface-elevated: #ffffff;
+  --h-recessed: #f4f7fb;
+  --h-stage-bg: linear-gradient(180deg, #eaf1fb 0%, #f3f7fc 100%);
+  --h-ink: #0b1220;
+  --h-body: #334155;
+  --h-muted: #4b5a70;
+  --h-sep: #94a3b8;
+  --h-accent: #1d4ed8;
+  --h-mark-bg: #0b1220;
+
+  --h-cta-bg: #0b1220;
+  --h-cta-ink: #ffffff;
+  --h-cta-hover: #172338;
+
+  --h-mono-bg: #edf2f8;
+  --h-chip-bg: #f4f7fb;
+  --h-chip-hover: #e6eef8;
+  --h-chip-active-bg: #0b1220;
+  --h-chip-active-ink: #ffffff;
+  --h-chip-active-hover: #172338;
+
+  --h-banner-bg: #edf1f7;
+  --h-banner-ink: #475569;
+  --h-banner-strong: #0b1220;
+
+  --h-status-verified-bg: rgba(16, 185, 129, 0.1);
+  --h-status-verified-ink: #065f46;
+  --h-status-blocked-bg: rgba(220, 38, 38, 0.09);
+  --h-status-blocked-ink: #991b1b;
+  --h-status-caution-bg: rgba(217, 119, 6, 0.1);
+  --h-status-caution-ink: #92400e;
+  --h-status-neutral-bg: rgba(29, 78, 216, 0.08);
+  --h-status-neutral-ink: #1e40af;
+
+  --h-dot-green: #10b981;
+  --h-dot-red: #dc2626;
+  --h-dot-amber: #d97706;
+  --h-dot-blue: #2563eb;
+
+  --h-mismatch-bg: #fef2f2;
+  --h-mismatch-k: #991b1b;
+  --h-mismatch-v: #7f1d1d;
+
+  --h-bar-track: #e6eef8;
+  --h-bar-fill: #3b82f6;
+  --h-bar-lead: #059669;
+  --h-bench-lead-bg: #edf6f2;
+
+  --h-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 12px 32px -8px rgba(15, 23, 42, 0.07);
+  --h-shadow-stage: 0 2px 6px rgba(15, 23, 42, 0.04), 0 24px 56px -16px rgba(15, 23, 42, 0.11);
+  --h-shadow-float: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+  --h-shadow-btn: 0 1px 2px rgba(11, 18, 32, 0.14), 0 10px 24px -8px rgba(11, 18, 32, 0.34);
+  --h-shadow-micro: 0 1px 2px rgba(15, 23, 42, 0.03);
+
+  background: var(--h-canvas);
+  color: var(--h-ink);
+  color-scheme: light;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* Matte Obsidian / Slate Dark Mode — zero glassmorphism blur, zero 1px card borders */
+:root[data-home-theme="dark"] body:has(.home-root) {
+  --h-canvas: #0b101b;
+  --h-surface: #131a2a;
+  --h-surface-elevated: #182235;
+  --h-recessed: #0f1625;
+  --h-stage-bg: #0f1626;
+  --h-ink: #f8fafc;
+  --h-body: #cbd5e1;
+  --h-muted: #94a3b8;
+  --h-sep: #64748b;
+  --h-accent: #60a5fa;
+  --h-mark-bg: #182235;
+
+  --h-cta-bg: #ffffff;
+  --h-cta-ink: #0b1220;
+  --h-cta-hover: #e2e8f0;
+
+  --h-mono-bg: #1c273d;
+  --h-chip-bg: #1c273d;
+  --h-chip-hover: #25334f;
+  --h-chip-active-bg: #ffffff;
+  --h-chip-active-ink: #0b1220;
+  --h-chip-active-hover: #e2e8f0;
+
+  --h-banner-bg: #0f1626;
+  --h-banner-ink: #94a3b8;
+  --h-banner-strong: #f8fafc;
+
+  --h-status-verified-bg: rgba(16, 185, 129, 0.16);
+  --h-status-verified-ink: #6ee7b7;
+  --h-status-blocked-bg: rgba(239, 68, 68, 0.18);
+  --h-status-blocked-ink: #fca5a5;
+  --h-status-caution-bg: rgba(245, 158, 11, 0.18);
+  --h-status-caution-ink: #fcd34d;
+  --h-status-neutral-bg: rgba(59, 130, 246, 0.18);
+  --h-status-neutral-ink: #93c5fd;
+
+  --h-dot-green: #34d399;
+  --h-dot-red: #f87171;
+  --h-dot-amber: #fbbf24;
+  --h-dot-blue: #60a5fa;
+
+  --h-mismatch-bg: rgba(239, 68, 68, 0.14);
+  --h-mismatch-k: #fca5a5;
+  --h-mismatch-v: #fee2e2;
+
+  --h-bar-track: #1c273d;
+  --h-bar-fill: #60a5fa;
+  --h-bar-lead: #34d399;
+  --h-bench-lead-bg: #132524;
+
+  --h-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 16px 36px -12px rgba(0, 0, 0, 0.48);
+  --h-shadow-stage: 0 4px 12px rgba(0, 0, 0, 0.34), 0 28px 64px -16px rgba(0, 0, 0, 0.58);
+  --h-shadow-float: 0 2px 6px rgba(0, 0, 0, 0.26), 0 10px 24px -8px rgba(0, 0, 0, 0.42);
+  --h-shadow-btn: 0 2px 4px rgba(0, 0, 0, 0.28), 0 10px 24px -8px rgba(0, 0, 0, 0.52);
+  --h-shadow-micro: 0 1px 3px rgba(0, 0, 0, 0.24);
+
+  color-scheme: dark;
+}
+
+/* Hide the app-chrome SiteHeader on the marketing homepage so the minimal top bar owns /. */
+body:has(.home-root) .site-header {
+  display: none;
+}
+
+body:has(.home-root) .demo-banner {
+  background: var(--h-banner-bg);
+  color: var(--h-banner-ink);
+  border: none;
+  padding: 8px 24px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: center;
+  margin: 0;
+}
+
+body:has(.home-root) .demo-banner strong {
+  color: var(--h-banner-strong);
+  font-weight: 600;
+}
+
+.home-root {
+  min-height: 100vh;
+  background: var(--h-canvas);
+  color: var(--h-ink);
+}
+
+.home-brand-mark-bg {
+  fill: var(--h-mark-bg);
+}
+
+/* ==========================================================================
+   1. Minimal Top Bar
+   ========================================================================== */
+
+.home-topbar {
+  width: 100%;
+  padding: 24px 32px 0;
+}
+
+.home-topbar-inner {
+  max-width: 1168px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.home-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--h-ink);
+  text-decoration: none;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.home-brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.home-nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.home-nav a {
+  color: var(--h-muted);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition: color 160ms ease;
+}
+
+.home-nav a:hover,
+.home-nav a:focus-visible {
+  color: var(--h-ink);
+}
+
+.home-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--h-surface-elevated);
+  color: var(--h-body);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--h-shadow-float);
+  transition: transform 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.home-theme-btn:hover,
+.home-theme-btn:focus-visible {
+  color: var(--h-ink);
+  transform: translateY(-1px);
+}
+
+.home-theme-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.home-topbar-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  background: var(--h-cta-bg);
+  color: var(--h-cta-ink);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: var(--h-shadow-btn);
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.home-topbar-cta:hover,
+.home-topbar-cta:focus-visible {
+  background: var(--h-cta-hover);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   2. Main Container & Hero
+   ========================================================================== */
+
+.home {
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.home-hero {
+  padding: 64px 0 0;
+}
+
+.home-hero-copy {
+  max-width: 720px;
+  margin: 0 auto 48px;
+  text-align: center;
+}
+
+.home-h1 {
+  margin: 0 0 24px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--h-ink);
+}
+
+.home-lede {
+  margin: 0 auto 32px;
+  max-width: 600px;
+  font-size: 1.125rem;
+  line-height: 1.65;
+  color: var(--h-body);
+}
+
+.home-hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.home-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 28px;
+  border-radius: 9999px;
+  background: var(--h-cta-bg);
+  color: var(--h-cta-ink);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: var(--h-shadow-btn);
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.home-cta-primary:hover,
+.home-cta-primary:focus-visible {
+  background: var(--h-cta-hover);
+  transform: translateY(-1px);
+}
+
+.home-cta-secondary {
+  color: var(--h-muted);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  padding: 8px 4px;
+  transition: color 160ms ease;
+}
+
+.home-cta-secondary:hover,
+.home-cta-secondary:focus-visible {
+  color: var(--h-ink);
+}
+
+.home-stage {
+  background: var(--h-stage-bg);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: var(--h-shadow-stage);
+}
+
+/* ==========================================================================
+   3. Interactive Floating MediSync-in-EHR Showcase (HomePreview)
+   ========================================================================== */
+
+.hp-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hp-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  background: var(--h-surface-elevated);
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: var(--h-shadow-float);
+}
+
+.hp-clinician {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hp-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: var(--h-shadow-micro);
+}
+
+.hp-clinician-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hp-clinician-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--h-ink);
+  line-height: 1.25;
+}
+
+.hp-clinician-role {
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+.hp-patient-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hp-patient-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--h-recessed);
+  border-radius: 9999px;
+  padding: 8px 16px;
+  font-size: 0.8125rem;
+}
+
+.hp-patient-name {
+  font-weight: 600;
+  color: var(--h-ink);
+}
+
+.hp-patient-sep {
+  color: var(--h-sep);
+}
+
+.hp-patient-tag {
+  color: var(--h-body);
+  font-weight: 500;
+}
+
+.hp-patient-mono {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--h-muted);
+}
+
+/* Muted dot status pills */
+.hp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hp-status-verified {
+  background: var(--h-status-verified-bg);
+  color: var(--h-status-verified-ink);
+}
+
+.hp-status-blocked {
+  background: var(--h-status-blocked-bg);
+  color: var(--h-status-blocked-ink);
+}
+
+.hp-status-caution {
+  background: var(--h-status-caution-bg);
+  color: var(--h-status-caution-ink);
+}
+
+.hp-status-neutral {
+  background: var(--h-status-neutral-bg);
+  color: var(--h-status-neutral-ink);
+}
+
+.hp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.hp-dot-green {
+  background: var(--h-dot-green);
+}
+
+.hp-dot-red {
+  background: var(--h-dot-red);
+}
+
+.hp-dot-amber {
+  background: var(--h-dot-amber);
+}
+
+.hp-dot-blue {
+  background: var(--h-dot-blue);
+}
+
+.hp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.hp-card {
+  background: var(--h-surface-elevated);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--h-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hp-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hp-duotone-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.hp-card-title {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--h-ink);
+}
+
+.hp-safety-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hp-tile-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hp-tile {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hp-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hp-tile-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--h-muted);
+  letter-spacing: 0.01em;
+}
+
+.hp-tile-value {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--h-ink);
+  letter-spacing: -0.015em;
+}
+
+.hp-tile-sub {
+  font-size: 0.75rem;
+  color: var(--h-muted);
+  line-height: 1.45;
+}
+
+.hp-mono-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: var(--h-mono-bg);
+  color: var(--h-body);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.hp-lab-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hp-lab-number {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--h-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hp-lab-unit {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--h-body);
+}
+
+/* Interactive sidebar prompt chips */
+.hp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hp-chip {
+  appearance: none;
+  border: none;
+  border-radius: 9999px;
+  padding: 8px 14px;
+  background: var(--h-chip-bg);
+  color: var(--h-body);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.hp-chip:hover {
+  background: var(--h-chip-hover);
+  color: var(--h-ink);
+}
+
+.hp-chip-active {
+  background: var(--h-chip-active-bg);
+  color: var(--h-chip-active-ink);
+  box-shadow: var(--h-shadow-micro);
+}
+
+.hp-chip-active:hover {
+  background: var(--h-chip-active-hover);
+  color: var(--h-chip-active-ink);
+}
+
+.hp-answer-surface {
+  background: var(--h-recessed);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.hp-answer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hp-answer-chart {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  color: var(--h-muted);
+}
+
+.hp-question-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--h-muted);
+}
+
+.hp-answer-summary {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  color: var(--h-ink);
+}
+
+.hp-answer-detail {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--h-body);
+}
+
+.hp-brief-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hp-brief-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--h-surface-elevated);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: var(--h-shadow-micro);
+}
+
+.hp-brief-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--h-body);
+  flex: 1;
+  min-width: 180px;
+}
+
+.hp-brief-source {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--h-accent);
+  background: var(--h-status-neutral-bg);
+  padding: 3px 9px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.hp-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.hp-citation-pill {
+  background: var(--h-surface-elevated);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--h-shadow-micro);
+}
+
+.hp-citation-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--h-ink);
+}
+
+.hp-citation-meta {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  color: var(--h-muted);
+}
+
+/* ==========================================================================
+   4. Shared Section Styles & Cross-EHR Transfer Demo
+   ========================================================================== */
+
+.home-section {
+  padding: 96px 0 0;
+}
+
+.home-section-head {
+  max-width: 660px;
+  margin-bottom: 40px;
+}
+
+.home-h2 {
+  margin: 0 0 16px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  color: var(--h-ink);
+}
+
+.home-section-lede {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: var(--h-body);
+}
+
+.ht-stage {
+  background: var(--h-stage-bg);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: var(--h-shadow-stage);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ht-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  background: var(--h-surface-elevated);
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: var(--h-shadow-float);
+}
+
+.ht-toolbar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ht-toolbar-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--h-ink);
+}
+
+.ht-toolbar-sub {
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+.ht-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--h-recessed);
+  border-radius: 9999px;
+  padding: 4px;
+}
+
+.ht-toggle-btn {
+  appearance: none;
+  border: none;
+  border-radius: 9999px;
+  padding: 8px 16px;
+  background: transparent;
+  color: var(--h-muted);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ht-toggle-btn:hover {
+  color: var(--h-ink);
+}
+
+.ht-toggle-btn-active {
+  background: var(--h-chip-active-bg);
+  color: var(--h-chip-active-ink);
+  box-shadow: var(--h-shadow-micro);
+}
+
+.ht-toggle-btn-active:hover {
+  color: var(--h-chip-active-ink);
+}
+
+.ht-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1.1fr) 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.ht-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--h-muted);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.ht-card {
+  background: var(--h-surface-elevated);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--h-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ht-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ht-icon {
+  width: 36px;
+  height: 36px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.ht-step-label {
+  margin: 4px 0 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--h-muted);
+}
+
+.ht-card-title {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--h-ink);
+}
+
+.ht-card-sub {
+  margin: 0 0 4px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--h-muted);
+}
+
+.ht-list {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ht-row {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ht-row-alert {
+  background: var(--h-mismatch-bg);
+}
+
+.ht-row-k {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--h-ink);
+}
+
+.ht-row-alert .ht-row-k {
+  color: var(--h-mismatch-k);
+}
+
+.ht-row-v {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  color: var(--h-muted);
+  line-height: 1.4;
+}
+
+.ht-row-alert .ht-row-v {
+  color: var(--h-mismatch-v);
+}
+
+/* ==========================================================================
+   5. Deterministic Safety Spotlight
+   ========================================================================== */
+
+.home-safety-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 64px;
+  align-items: center;
+}
+
+.home-feature-list {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.home-feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.home-duotone-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: block;
+  margin-top: 2px;
+}
+
+.home-feature-title {
+  margin: 0 0 4px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--h-ink);
+}
+
+.home-feature-text {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--h-body);
+}
+
+.home-safety-visual {
+  background: var(--h-surface);
+  border-radius: 24px;
+  padding: 32px;
+  box-shadow: var(--h-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.home-visual-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.home-visual-title {
+  margin: 0 0 4px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--h-ink);
+}
+
+.home-visual-sub {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+.home-intercept-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-intercept-row {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-intercept-mismatch {
+  background: var(--h-mismatch-bg);
+}
+
+.home-intercept-k {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--h-muted);
+}
+
+.home-intercept-mismatch .home-intercept-k {
+  color: var(--h-mismatch-k);
+}
+
+.home-intercept-v {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--h-ink);
+}
+
+.home-intercept-mismatch .home-intercept-v {
+  color: var(--h-mismatch-v);
+}
+
+.home-trail-box {
+  background: var(--h-recessed);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-trail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-trail-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--h-ink);
+}
+
+.home-trail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-trail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--h-surface-elevated);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: var(--h-shadow-micro);
+}
+
+.home-trail-doc {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--h-ink);
+}
+
+.home-trail-code {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  color: var(--h-muted);
+}
+
+/* ==========================================================================
+   6. FHIR R4 Architecture + Clinical LLM Fine-Tuning
+   ========================================================================== */
+
+.home-arch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+
+.home-arch-card {
+  background: var(--h-surface);
+  border-radius: 20px;
+  padding: 32px;
+  box-shadow: var(--h-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-arch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-stage-icon {
+  width: 36px;
+  height: 36px;
+  display: block;
+}
+
+.home-arch-title {
+  margin: 4px 0 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--h-ink);
+}
+
+.home-arch-text {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--h-body);
+}
+
+.home-arch-rules {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-arch-rule {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-arch-rule-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-arch-rule-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--h-ink);
+}
+
+.home-arch-rule-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--h-muted);
+}
+
+.home-bench-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-bench-item {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-bench-item-lead {
+  background: var(--h-bench-lead-bg);
+}
+
+.home-bench-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-bench-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--h-ink);
+}
+
+.home-bench-score {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--h-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-bench-pct {
+  color: var(--h-muted);
+  font-weight: 500;
+}
+
+.home-bench-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--h-bar-track);
+  overflow: hidden;
+}
+
+.home-bench-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--h-bar-fill);
+}
+
+.home-bench-fill-lead {
+  background: var(--h-bar-lead);
+}
+
+.home-bar-fill-66 {
+  width: 65.6%;
+}
+
+.home-bar-fill-73 {
+  width: 73.4%;
+}
+
+.home-bar-fill-90 {
+  width: 89.6%;
+}
+
+.home-bar-fill-96 {
+  width: 96.1%;
+}
+
+.home-bench-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--h-muted);
+}
+
+.home-corpus-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.home-corpus-stat {
+  background: var(--h-recessed);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-corpus-num {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--h-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-corpus-lbl {
+  font-size: 0.75rem;
+  color: var(--h-muted);
+}
+
+.home-sandbox-strip {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-sandbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--h-surface);
+  border-radius: 9999px;
+  padding: 10px 18px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--h-body);
+  box-shadow: var(--h-shadow-float);
+}
+
+/* ==========================================================================
+   7. Measured Reliability Metrics Strip
+   ========================================================================== */
+
+.home-metrics-section {
+  padding: 96px 0 0;
+}
+
+.home-metrics-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px;
+}
+
+.home-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-metric-value {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: clamp(2.5rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--h-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-metric-label {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--h-ink);
+  letter-spacing: -0.015em;
+}
+
+.home-metric-detail {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--h-body);
+}
+
+/* ==========================================================================
+   8. Closing Sandbox CTA Band & Footer
+   ========================================================================== */
+
+.home-closing-section {
+  padding: 96px 0 0;
+}
+
+.home-closing-band {
+  background: var(--h-stage-bg);
+  border-radius: 24px;
+  padding: 64px 40px;
+  text-align: center;
+  box-shadow: var(--h-shadow-card);
+}
+
+.home-closing-title {
+  margin: 0 auto 16px;
+  max-width: 600px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: clamp(1.75rem, 3vw, 2.375rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  color: var(--h-ink);
+}
+
+.home-closing-lede {
+  margin: 0 auto 32px;
+  max-width: 520px;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--h-body);
+}
+
+.home-closing-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.home-role-row {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-role-label {
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+.home-role-btn {
+  appearance: none;
+  border: none;
+  background: var(--h-surface-elevated);
+  color: var(--h-body);
+  border-radius: 9999px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--h-shadow-float);
+  transition: transform 150ms ease, color 150ms ease;
+}
+
+.home-role-btn:hover,
+.home-role-btn:focus-visible {
+  color: var(--h-ink);
+  transform: translateY(-1px);
+}
+
+.home-footer {
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: 64px 32px 48px;
+}
+
+.home-footer-inner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.home-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-footer-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--h-muted);
+}
+
+.home-footer-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.home-footer-nav a {
+  color: var(--h-muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.home-footer-nav a:hover,
+.home-footer-nav a:focus-visible {
+  color: var(--h-ink);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   9. Responsive Breakpoints (Tablet & 390px Mobile)
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  .hp-grid,
+  .home-safety-grid,
+  .home-arch-grid,
+  .home-metrics-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .ht-flow {
+    grid-template-columns: 1fr;
+  }
+
+  .ht-arrow {
+    transform: rotate(90deg);
+    padding: 4px 0;
+  }
+
+  .home-safety-grid {
+    gap: 32px;
+  }
+
+  .home-metrics-strip {
+    gap: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .home-topbar {
+    padding: 16px 16px 0;
+  }
+
+  .home-nav {
+    display: none;
+  }
+
+  .home-theme-label {
+    display: none;
+  }
+
+  .home-theme-btn {
+    padding: 9px;
+  }
+
+  .home {
+    padding: 0 16px;
+  }
+
+  .home-hero {
+    padding-top: 40px;
+  }
+
+  .home-hero-copy {
+    margin-bottom: 32px;
+  }
+
+  .home-hero-actions {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .home-h1 {
+    font-size: 2.125rem;
+    margin-bottom: 16px;
+  }
+
+  .home-lede {
+    font-size: 1rem;
+    margin-bottom: 24px;
+  }
+
+  .home-stage,
+  .ht-stage {
+    padding: 16px;
+    border-radius: 20px;
+  }
+
+  .hp-context-bar,
+  .ht-toolbar {
+    padding: 16px;
+  }
+
+  .hp-card,
+  .ht-card,
+  .home-arch-card {
+    padding: 20px 16px;
+  }
+
+  .hp-tile-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .hp-answer-surface {
+    padding: 16px;
+  }
+
+  .home-corpus-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .home-section,
+  .home-metrics-section,
+  .home-closing-section {
+    padding-top: 64px;
+  }
+
+  .home-safety-visual {
+    padding: 24px 16px;
+  }
+
+  .home-closing-band {
+    padding: 40px 24px;
+    border-radius: 20px;
+  }
+
+  .home-footer {
+    padding: 48px 16px 32px;
+  }
+
+  .home-footer-nav {
+    gap: 16px;
+  }
+}

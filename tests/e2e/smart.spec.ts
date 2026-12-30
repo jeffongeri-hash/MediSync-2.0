@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // accept -> dry-run write-back; EHR and standalone launch on the second server; and the refusals a browser can see.
 const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_SMART_PORT ?? 4010}`;
 const MOCK_B = `http://127.0.0.1:${process.env.E2E_MOCK_SMART_PORT_B ?? 4020}`;
-const PATIENT = "Gonzalo160 Wilford267 Hermiston71";
+const PATIENT = "Gonzalo Hermiston";
 const USER = "Practitioner/mock-practitioner-1";
 
 test.describe.serial("SMART launch (mock server)", () => {

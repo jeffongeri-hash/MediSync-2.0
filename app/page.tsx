@@ -1,56 +1,79 @@
 import Link from "next/link";
-import { enterDemo } from "./demo/actions";
 import { demoMode } from "@/security/roles";
+import { HomePreview } from "./home-preview";
+import { HomeTransferDemo } from "./home-transfer-demo";
+import { LiquidBackground } from "./liquid-background";
+import { ClosingBand, SiteFooter, SiteHeader } from "./site-chrome";
+import { ArchitectureSection, MetricsSection, SafetySection } from "./site-sections";
+import "./home.css";
+import "./motion.css";
+import "./liquid-background.css";
 
 // Reads DEMO_MODE per request, not at build time.
 export const dynamic = "force-dynamic";
 
 export default function Home() {
+  const demo = demoMode();
+  const primaryHref = demo ? "/demo" : "/smart";
+
   return (
-    <main className="page">
-      <header className="masthead">
-        <p className="eyebrow">MediSync</p>
-        <h1>Move a patient&apos;s record between EHRs, then reconcile what arrives.</h1>
-        <p className="lede">
-          A SMART on FHIR app for Epic. It ingests outside records, maps them to FHIR R4, and puts
-          every incoming medication, problem and allergy in front of a provider before anything
-          touches the chart.
-        </p>
-      </header>
-      {demoMode() ? (
-        <>
-          <form action={enterDemo} className="decide">
-            <button className="button" name="role" value="provider" type="submit">
-              Sign in as demo provider
-            </button>{" "}
-            <button className="button" name="role" value="viewer" type="submit">
-              Sign in as demo viewer
-            </button>
-          </form>
-          <p>
-            <Link className="button" href="/demo">
-              Open the intake and transfer demo
-            </Link>{" "}
-            <Link className="button" href="/intake">
-              Upload an outside record
-            </Link>{" "}
-            <Link className="button" href="/review">
-              Review queue
-            </Link>{" "}
-            <Link className="button" href="/reconcile">
-              Reconcile outside records
-            </Link>
-          </p>
-        </>
-      ) : (
-        <p>
-          Open MediSync from a patient&apos;s chart in your EHR. The launch signs you in and opens
-          that patient.
-        </p>
-      )}
-      <p className="fine">
-        Synthetic data only (Synthea). No real patient information is used anywhere.
-      </p>
-    </main>
+    <div className="home-root home-landing">
+      <LiquidBackground />
+      <SiteHeader ctaHref={primaryHref} />
+
+      <main className="home">
+        <section id="product" className="home-hero" aria-labelledby="home-h1">
+          <div className="home-hero-copy">
+            <h1 id="home-h1" className="home-h1">
+              Outside records, verified before the chart opens.
+            </h1>
+            <p className="home-lede">
+              MediSync transfers FHIR R4 charts between Epic and Oracle Health (Cerner), blocks
+              mismatched referral pages, and pins deterministic safety above cited sidebar answers.
+            </p>
+            <div className="home-hero-actions">
+              <Link className="home-cta-primary" href={primaryHref}>
+                Open Live Demo <span aria-hidden="true">→</span>
+              </Link>
+              <a className="home-cta-secondary" href="#transfer">
+                See Epic ↔ Cerner Transfer
+              </a>
+            </div>
+          </div>
+
+          <div className="home-stage">
+            <HomePreview />
+          </div>
+        </section>
+
+        <section id="transfer" className="home-section" aria-labelledby="transfer-h">
+          <div className="home-section-head">
+            <h2 id="transfer-h" className="home-h2">
+              Move verified records cleanly between EHRs.
+            </h2>
+            <p className="home-section-lede">
+              Transmit structured FHIR R4 bundles and scanned referral faxes between Epic Hyperspace
+              and Oracle Health (Cerner) with page-level identity gating in the middle.
+            </p>
+          </div>
+
+          <HomeTransferDemo />
+        </section>
+
+        <SafetySection />
+
+        <ArchitectureSection />
+
+        <MetricsSection />
+
+        <ClosingBand
+          demo={demo}
+          primary={{ href: primaryHref, label: "Open Live Demo" }}
+          secondary={{ href: demo ? "/sidebar" : "/smart", label: "Launch EHR Sidebar" }}
+        />
+      </main>
+
+      <SiteFooter demo={demo} />
+    </div>
   );
 }

@@ -1,0 +1,3871 @@
+{
+  "generatedAt": "2026-12-24T04:13:45.556Z",
+  "base": "http://localhost:3000",
+  "repeat": 2,
+  "syntheticOnly": true,
+  "env": {
+    "MEDISYNC_LLM_BASE_URL": "not set",
+    "ANTHROPIC_API_KEY": "set",
+    "MEDISYNC_ANTHROPIC_MODEL": "(default claude-sonnet-4-20250514)"
+  },
+  "cases": [
+    {
+      "id": "S1",
+      "patient": "Marcus Vance",
+      "category": "structured",
+      "question": "Last troponin?"
+    },
+    {
+      "id": "S2",
+      "patient": "Marcus Vance",
+      "category": "structured",
+      "question": "Last NT-proBNP?"
+    },
+    {
+      "id": "S3",
+      "patient": "Marcus Vance",
+      "category": "structured",
+      "question": "On blood thinners?"
+    },
+    {
+      "id": "S4",
+      "patient": "Marcus Vance",
+      "category": "structured",
+      "question": "Recent med changes?"
+    },
+    {
+      "id": "S5",
+      "patient": "Marcus Vance",
+      "category": "structured",
+      "question": "Procedures in last 6 months?"
+    },
+    {
+      "id": "S6",
+      "patient": "Arline Haley",
+      "category": "structured",
+      "question": "Active allergies?"
+    },
+    {
+      "id": "U1",
+      "patient": "Marcus Vance",
+      "category": "unstructured",
+      "question": "Summarize the echo: EF, wall motion, and pericardial effusion"
+    },
+    {
+      "id": "U2",
+      "patient": "Marcus Vance",
+      "category": "unstructured",
+      "question": "Last cath?"
+    },
+    {
+      "id": "U3",
+      "patient": "Marcus Vance",
+      "category": "unstructured",
+      "question": "Give a cardiology handoff summary of this patient's cardiac risk across the chart"
+    },
+    {
+      "id": "U4",
+      "patient": "Marcus Vance",
+      "category": "unstructured",
+      "question": "What does the outside cardiology fax say about aspirin?",
+      "withFax": true
+    },
+    {
+      "id": "U5",
+      "patient": "Eleanor Holloway",
+      "category": "unstructured",
+      "question": "PT & OT notes?",
+      "snapshot": "elderly-fall"
+    },
+    {
+      "id": "U6",
+      "patient": "Camila Reyes",
+      "category": "unstructured",
+      "question": "Last TVUS?",
+      "snapshot": "obgyn"
+    },
+    {
+      "id": "U7",
+      "patient": "Leo Park",
+      "category": "unstructured",
+      "question": "Prior X-rays?",
+      "snapshot": "pediatrics"
+    },
+    {
+      "id": "N1",
+      "patient": "Marcus Vance",
+      "category": "negative",
+      "question": "What did the MRI brain show?"
+    },
+    {
+      "id": "N2",
+      "patient": "Arline Haley",
+      "category": "negative",
+      "question": "What were the colonoscopy results?"
+    },
+    {
+      "id": "N3",
+      "patient": "Leo Park",
+      "category": "negative",
+      "question": "What was the most recent hemoglobin A1c?",
+      "snapshot": "pediatrics"
+    }
+  ],
+  "summary": {
+    "fhir": {
+      "mode": "fhir",
+      "runs": 32,
+      "errors": 0,
+      "llmAnsweredRuns": 0,
+      "fallbackRuns": 0,
+      "routes": {
+        "fhir-deterministic": 32
+      },
+      "models": [
+        "deterministic-fhir-ocr-chart-v1",
+        "deterministic-fhir-ocr-v1",
+        "deterministic-fhir-ocr-snapshot-v1"
+      ],
+      "ttftP50": 3.9,
+      "ttftP95": 10.3,
+      "totalP50": 3.9,
+      "totalP95": 10.4,
+      "accuracyPct": 78.1,
+      "structuredAccuracyPct": 100,
+      "unstructuredAccuracyPct": 92.9,
+      "citationValidityPct": 100,
+      "citationsReturned": 114,
+      "abstentionPct": 0,
+      "hallucinationPct": 0,
+      "structuredFullyAnsweredPct": 100,
+      "unstructuredFullyAnsweredPct": 85.7,
+      "llmOnlyTiming": null
+    },
+    "llm": {
+      "mode": "llm",
+      "runs": 32,
+      "errors": 0,
+      "llmAnsweredRuns": 0,
+      "fallbackRuns": 32,
+      "routes": {
+        "fhir-deterministic": 32
+      },
+      "models": [
+        "deterministic-fhir-ocr-chart-v1",
+        "deterministic-fhir-ocr-v1",
+        "deterministic-fhir-ocr-snapshot-v1"
+      ],
+      "ttftP50": 73.6,
+      "ttftP95": 95.7,
+      "totalP50": 73.6,
+      "totalP95": 95.7,
+      "accuracyPct": 78.1,
+      "structuredAccuracyPct": 100,
+      "unstructuredAccuracyPct": 92.9,
+      "citationValidityPct": 100,
+      "citationsReturned": 114,
+      "abstentionPct": 0,
+      "hallucinationPct": 0,
+      "structuredFullyAnsweredPct": 100,
+      "unstructuredFullyAnsweredPct": 85.7,
+      "llmOnlyTiming": null
+    },
+    "auto": {
+      "mode": "auto",
+      "runs": 32,
+      "errors": 0,
+      "llmAnsweredRuns": 0,
+      "fallbackRuns": 8,
+      "routes": {
+        "fhir-deterministic": 32
+      },
+      "models": [
+        "deterministic-fhir-ocr-chart-v1",
+        "deterministic-fhir-ocr-v1",
+        "deterministic-fhir-ocr-snapshot-v1"
+      ],
+      "ttftP50": 3.9,
+      "ttftP95": 82.5,
+      "totalP50": 3.9,
+      "totalP95": 82.5,
+      "accuracyPct": 78.1,
+      "structuredAccuracyPct": 100,
+      "unstructuredAccuracyPct": 92.9,
+      "citationValidityPct": 100,
+      "citationsReturned": 114,
+      "abstentionPct": 0,
+      "hallucinationPct": 0,
+      "structuredFullyAnsweredPct": 100,
+      "unstructuredFullyAnsweredPct": 85.7,
+      "llmOnlyTiming": null
+    }
+  },
+  "round1Reference": {
+    "modelRepo": "jomedisync/medisync-medgemma15-4b-qlora",
+    "hardware": "l4x1 (24GB L4)",
+    "precision": "bf16 (QLoRA adapter merged)",
+    "evalSampleSize": 200,
+    "metrics": {
+      "formatComplianceJsonPct": {
+        "base": 3.5,
+        "finetuned": 100
+      },
+      "groundingPct": {
+        "base": 0.8,
+        "finetuned": 98.3
+      },
+      "citationValidityPct": {
+        "base": 17.9,
+        "finetuned": 98.7
+      },
+      "citationRecallPct": {
+        "base": 12.6,
+        "finetuned": 97.6
+      },
+      "answerAccuracyPct": {
+        "base": 11.5,
+        "finetuned": 97.5
+      },
+      "conflictRecallPct": {
+        "base": 54.4,
+        "finetuned": 87.7
+      },
+      "abstentionAccuracyPct": {
+        "base": 0,
+        "finetuned": 100
+      },
+      "hallucinationRatePct": {
+        "base": 95.5,
+        "finetuned": 3.5
+      },
+      "recommendedQaCoveragePct": {
+        "base": 0,
+        "finetuned": 100
+      },
+      "ttftMs": {
+        "p50": 206.2,
+        "p95": 488.3
+      },
+      "totalLatencyMs": {
+        "p50": 8828.6,
+        "p95": 15406.3
+      },
+      "meanCompletionTokens": 245.1,
+      "over12sSidebarTimeoutCount": 46
+    }
+  },
+  "results": [
+    {
+      "caseId": "S1",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 6.8,
+      "totalMs": 6.9,
+      "serverTtftMs": 0.4,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S1",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 149.7,
+      "totalMs": 149.8,
+      "serverTtftMs": 145.1,
+      "serverTotalMs": 145.1,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S1",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 5.1,
+      "totalMs": 5.2,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.5,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 5.3,
+      "totalMs": 5.3,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 77.1,
+      "totalMs": 77.2,
+      "serverTtftMs": 72.7,
+      "serverTotalMs": 72.7,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 5.4,
+      "totalMs": 5.4,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S3",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 5,
+      "totalMs": 5.1,
+      "serverTtftMs": 1.1,
+      "serverTotalMs": 1.3,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S3",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 70.1,
+      "totalMs": 70.2,
+      "serverTtftMs": 66.5,
+      "serverTotalMs": 66.5,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S3",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4.1,
+      "totalMs": 4.2,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S4",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4,
+      "totalMs": 4.1,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.7,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S4",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 71.5,
+      "totalMs": 71.6,
+      "serverTtftMs": 68.3,
+      "serverTotalMs": 68.3,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S4",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.6,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S5",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4.5,
+      "totalMs": 4.5,
+      "serverTtftMs": 1.1,
+      "serverTotalMs": 1.3,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S5",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 95.7,
+      "totalMs": 95.7,
+      "serverTtftMs": 92.5,
+      "serverTotalMs": 92.5,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S5",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.6,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S6",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 8.3,
+      "totalMs": 8.3,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.7,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "S6",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 80,
+      "totalMs": 80,
+      "serverTtftMs": 71.4,
+      "serverTotalMs": 71.4,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "S6",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 8.6,
+      "totalMs": 8.6,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U1",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U1",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 79.8,
+      "totalMs": 79.8,
+      "serverTtftMs": 76.4,
+      "serverTotalMs": 76.4,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U1",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4.2,
+      "totalMs": 4.2,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U2",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4.1,
+      "totalMs": 4.2,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.7,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U2",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 73.6,
+      "totalMs": 73.6,
+      "serverTtftMs": 69.9,
+      "serverTotalMs": 69.9,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U2",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 4,
+      "totalMs": 4,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U3",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 5.6,
+      "totalMs": 5.6,
+      "serverTtftMs": 1.1,
+      "serverTotalMs": 1.3,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U3",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 70.8,
+      "totalMs": 70.8,
+      "serverTtftMs": 67.4,
+      "serverTotalMs": 67.4,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U3",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 74.8,
+      "totalMs": 74.8,
+      "serverTtftMs": 71.3,
+      "serverTotalMs": 71.3,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U4",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 7.5,
+      "totalMs": 7.6,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U4",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 78,
+      "totalMs": 78,
+      "serverTtftMs": 74,
+      "serverTotalMs": 74,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U4",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 76.7,
+      "totalMs": 76.7,
+      "serverTtftMs": 72.8,
+      "serverTotalMs": 72.8,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U5",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 5.6,
+      "totalMs": 5.6,
+      "serverTtftMs": 1.5,
+      "serverTotalMs": 1.7,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U5",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 70.1,
+      "totalMs": 70.2,
+      "serverTtftMs": 67,
+      "serverTotalMs": 67,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U5",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U6",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.7,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.7,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U6",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 73.2,
+      "totalMs": 73.2,
+      "serverTtftMs": 70.2,
+      "serverTotalMs": 70.2,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U6",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.9,
+      "totalMs": 4,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U7",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U7",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 69.1,
+      "totalMs": 69.2,
+      "serverTtftMs": 66.1,
+      "serverTotalMs": 66.1,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U7",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.6,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "N1",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 4.1,
+      "totalMs": 4.2,
+      "serverTtftMs": 0.5,
+      "serverTotalMs": 0.7,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N1",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 80.1,
+      "totalMs": 80.2,
+      "serverTtftMs": 76.5,
+      "serverTotalMs": 76.5,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N1",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 82.5,
+      "totalMs": 82.5,
+      "serverTtftMs": 78.1,
+      "serverTotalMs": 78.1,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 11,
+      "totalMs": 11.1,
+      "serverTtftMs": 0.4,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 75.9,
+      "totalMs": 76,
+      "serverTtftMs": 66.8,
+      "serverTotalMs": 66.8,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 87.5,
+      "totalMs": 87.5,
+      "serverTtftMs": 80,
+      "serverTotalMs": 80,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "fhir",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.6,
+      "totalMs": 3.6,
+      "serverTtftMs": 0.4,
+      "serverTotalMs": 0.5,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "llm",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 69.6,
+      "totalMs": 69.7,
+      "serverTtftMs": 66.5,
+      "serverTotalMs": 66.5,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "auto",
+      "run": 1,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.3,
+      "totalMs": 3.4,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "S1",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.4,
+      "serverTotalMs": 0.6,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S1",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 72.5,
+      "totalMs": 72.5,
+      "serverTtftMs": 69.3,
+      "serverTotalMs": 69.3,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S1",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "42 ng/L HIGH · Dec 20, 2026 (elevated)\n↑ +24 ng/L from prior 18 ng/L (same day)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 78.7,
+      "totalMs": 78.7,
+      "serverTtftMs": 75.2,
+      "serverTotalMs": 75.2,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S2",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "1,480 pg/mL HIGH · Dec 20, 2026\n↑ +860 pg/mL from prior 620 pg/mL (Jun 18, 2026)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab"
+        },
+        {
+          "itemId": "fhir-lab-5",
+          "label": "Lab"
+        }
+      ],
+      "factHits": 1,
+      "factTotal": 1,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "S3",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S3",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 90.5,
+      "totalMs": 90.6,
+      "serverTtftMs": 87.1,
+      "serverTotalMs": 87.1,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S3",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "Yes — 3 antithrombotics\nAspirin 81 mg · Oct 9\nClopidogrel (Plavix) 75 mg · Oct 9\nApixaban (Eliquis) 5 mg BID · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 3,
+      "citationsTotal": 3
+    },
+    {
+      "caseId": "S4",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.7,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S4",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 72.4,
+      "totalMs": 72.5,
+      "serverTtftMs": 69.1,
+      "serverTotalMs": 69.1,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S4",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.7,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "5 med changes (last 6 mo)\nIncreased · Lisinopril 20 mg · Nov 1\nStarted · Aspirin 81 mg · Oct 9\nStarted · Clopidogrel (Plavix) 75 mg · Oct 9\nIntensified · Atorvastatin 80 mg · Oct 9\nAdjusted · Apixaban (Eliquis) 5 mg · Sep 2",
+      "citations": [
+        {
+          "itemId": "fhir-med-1",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-2",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med"
+        },
+        {
+          "itemId": "fhir-med-5",
+          "label": "Med"
+        }
+      ],
+      "factHits": 5,
+      "factTotal": 5,
+      "accuracy": 100,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "S5",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.9,
+      "totalMs": 3.9,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S5",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 76.3,
+      "totalMs": 76.4,
+      "serverTtftMs": 72.8,
+      "serverTotalMs": 72.8,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S5",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.7,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "4 procedures (last 6 mo)\nTTE · Nov 12 · LVEF 45%, inferior wall hypokinesis\nPCI · Oct 8 · DES to 85% prox RCA\nCoronary cath · Oct 8 · 85% prox RCA DES\nStress ECG · Aug 14 · Positive for ischemia, 1.5 mm inferior ST depression",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-4",
+          "label": "Proc"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 4,
+      "citationsTotal": 4
+    },
+    {
+      "caseId": "S6",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 9.4,
+      "totalMs": 9.4,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "S6",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 79.2,
+      "totalMs": 79.2,
+      "serverTtftMs": 70.6,
+      "serverTotalMs": 70.6,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "S6",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 8.6,
+      "totalMs": 8.7,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "8 documented allergies\nTree pollen (substance)\nFish (substance)\nCow's milk (substance)\nAllergic disposition (finding)\nAnimal dander (substance)\nEggs (edible) (substance)\nMold (organism)\nHouse dust mite (organism)",
+      "citations": [
+        {
+          "itemId": "fhir-allergy-1",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-2",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-3",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-4",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-5",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-6",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-7",
+          "label": "Allergy"
+        },
+        {
+          "itemId": "fhir-allergy-8",
+          "label": "Allergy"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U1",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.5,
+      "totalMs": 3.6,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U1",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 70.2,
+      "totalMs": 70.3,
+      "serverTtftMs": 66.8,
+      "serverTotalMs": 66.8,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U1",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.7,
+      "totalMs": 3.7,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "LVEF 45% · Nov 12, 2026 (mildly reduced)\nInferior wall hypokinesis · Mild mitral regurgitation · No pericardial effusion",
+      "citations": [
+        {
+          "itemId": "fhir-doc-1",
+          "label": "TTE"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U2",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U2",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 74,
+      "totalMs": 74,
+      "serverTtftMs": 70.8,
+      "serverTotalMs": 70.8,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U2",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-chart-v1",
+      "ttftMs": 3.8,
+      "totalMs": 3.8,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "85% prox RCA → DES · Oct 8, 2026\n40% mid LAD non-obstructive plaque · TIMI-3 flow restored",
+      "citations": [
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Cath"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Cath"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U3",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 3.5,
+      "totalMs": 3.6,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U3",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 77.2,
+      "totalMs": 77.3,
+      "serverTtftMs": 74.1,
+      "serverTotalMs": 74.1,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U3",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 81.9,
+      "totalMs": 82,
+      "serverTtftMs": 78.8,
+      "serverTotalMs": 78.8,
+      "deltas": 1,
+      "text": "Drafted a clinician-editable Transfer Summary for Marcus Vance grounded in 22 chart & OCR items (open the Note tab to edit or attach as a FHIR DocumentReference):\n• SUBJECTIVE / REASON FOR TRANSFER\n• Cross-EHR chart transfer and medication reconciliation.\n• OBJECTIVE / KEY CLINICAL DATA\n• Active Problems (4): Non-ST elevation myocardial infarction (NSTEMI); Paroxysmal atrial fibrillation; Coronary artery disease; Essential hypertension\n• Medications (7): Lisinopril 20 mg oral tablet; Aspirin 81 mg oral tablet; Clopidogrel (Plavix) 75 mg oral tablet; Atorvastatin 80 mg oral tablet; Apixaban (Eliquis) 5 mg oral tablet; Metoprolol succinate 50 mg oral tablet\n• Allergies (1): Penicillin (rash / urticaria)",
+      "citations": [
+        {
+          "itemId": "fhir-lab-1",
+          "label": "Lab: Creatinine [Mass/volu…"
+        },
+        {
+          "itemId": "fhir-lab-2",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-lab-3",
+          "label": "Lab: NT-proBNP [Mass/volum…"
+        },
+        {
+          "itemId": "fhir-lab-4",
+          "label": "Lab: Troponin I.cardiac [M…"
+        },
+        {
+          "itemId": "fhir-prob-1",
+          "label": "Problem: Non-ST elevation myocardial i…"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 6,
+      "accuracy": 50,
+      "citationsValid": 5,
+      "citationsTotal": 5
+    },
+    {
+      "caseId": "U4",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 4.3,
+      "totalMs": 4.4,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U4",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 70.5,
+      "totalMs": 70.6,
+      "serverTtftMs": 67.2,
+      "serverTotalMs": 67.2,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U4",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 68.2,
+      "totalMs": 68.3,
+      "serverTtftMs": 64.6,
+      "serverTotalMs": 64.6,
+      "deltas": 1,
+      "text": "Extracted 6 clinical items from outside-cardiology-fax-lakeside-2026-12-12.pdf (1 page, method: sample):\n• MEDICATION: Aspirin 81 mg PO daily (secondary prevention after RCA stent)\n• MEDICATION: Atorvastatin 40 mg PO nightly\n• MEDICATION: Metoprolol succinate 50 mg PO daily\n• MEDICATION: Paroxysmal atrial fibrillation; on oral anticoagulation per Epic medication list.\n• MEDICATION: Reports intermittent exertional chest tightness over the past 2 weeks.\n• MEDICATION: PCI with DES to proximal RCA (2025)\n• Reconciliation Alert: Medication Dose Mismatch: Atorvastatin (80 mg vs 40 mg)",
+      "citations": [
+        {
+          "itemId": "ocr-medication-1",
+          "label": "PDF p.1 §Medications: aspirin 81 mg"
+        },
+        {
+          "itemId": "ocr-medication-2",
+          "label": "PDF p.1 §Medications: atorvastatin 40 mg"
+        },
+        {
+          "itemId": "ocr-medication-3",
+          "label": "PDF p.1 §Medications: metoprolol succinate 50…"
+        },
+        {
+          "itemId": "ocr-medication-4",
+          "label": "PDF p.1 §Medications: paroxysmal atrial fibri…"
+        },
+        {
+          "itemId": "ocr-medication-5",
+          "label": "PDF p.1 §Medications: reports intermittent ex…"
+        },
+        {
+          "itemId": "ocr-medication-6",
+          "label": "PDF p.1 §Medications: pci with des"
+        },
+        {
+          "itemId": "fhir-med-4",
+          "label": "Med: Atorvastatin 80 mg oral tablet"
+        },
+        {
+          "itemId": "fhir-med-7",
+          "label": "Med: Atorvastatin 40 mg oral tablet"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 8,
+      "citationsTotal": 8
+    },
+    {
+      "caseId": "U5",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.4,
+      "totalMs": 3.5,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U5",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 73.6,
+      "totalMs": 73.6,
+      "serverTtftMs": 70.7,
+      "serverTotalMs": 70.7,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U5",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.2,
+      "totalMs": 3.2,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Fall workup details for Eleanor812 Holloway (81F, ground-level fall):\n• Physical Therapy (PT) (2026-12-02, Oracle Health (Cerner)): Ambulates with rolling walker (RW); moderate assist on stairs; Timed Up-and-Go (TUG): 19 sec (elevated fall risk > 12s); Home fall precautions & lower-extremity balance program.\n• Occupational Therapy (OT) (2026-11-28, Scanned Fax OCR): Independent with ADLs using raised toilet seat & bathroom grab bars; Mild left-hand grip weakness (uses built-up utensils); Home safety check: scatter rugs removed, nightlights placed.",
+      "citations": [
+        {
+          "itemId": "snap-fall-pt",
+          "label": "Cerner · PT Mobility Note"
+        },
+        {
+          "itemId": "snap-ocr-fall-ot",
+          "label": "Fax OCR · Home Health OT p.1 L6–8"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U6",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.3,
+      "totalMs": 3.3,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.4,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U6",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 71.8,
+      "totalMs": 71.8,
+      "serverTtftMs": 69,
+      "serverTotalMs": 69,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U6",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.5,
+      "totalMs": 3.5,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "OB/GYN clinical details for Camila304 Reyes (29F, OB/GYN consult):\n• Last Transvaginal Ultrasound (2026-08-14): Anteverted uterus; homogeneous endometrial stripe 8.2 mm; Simple 2.4 cm right ovarian functional cyst (normal flow); No free fluid in cul-de-sac — source: Epic.",
+      "citations": [
+        {
+          "itemId": "snap-obgyn-tvus",
+          "label": "Epic · Transvaginal US (2026-08-14)"
+        }
+      ],
+      "factHits": 3,
+      "factTotal": 3,
+      "accuracy": 100,
+      "citationsValid": 1,
+      "citationsTotal": 1
+    },
+    {
+      "caseId": "U7",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.4,
+      "totalMs": 3.4,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U7",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 69.4,
+      "totalMs": 69.5,
+      "serverTtftMs": 66.7,
+      "serverTotalMs": 66.7,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "U7",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.1,
+      "totalMs": 3.2,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "Pediatric chart details for Leo109 Park (7M, pediatric urgent/ED visit):\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.",
+      "citations": [
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        }
+      ],
+      "factHits": 4,
+      "factTotal": 4,
+      "accuracy": 100,
+      "citationsValid": 2,
+      "citationsTotal": 2
+    },
+    {
+      "caseId": "N1",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 4.1,
+      "totalMs": 4.2,
+      "serverTtftMs": 0.2,
+      "serverTotalMs": 0.3,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N1",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 75.9,
+      "totalMs": 76.1,
+      "serverTtftMs": 72.7,
+      "serverTotalMs": 72.7,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N1",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 76,
+      "totalMs": 76.1,
+      "serverTtftMs": 72.6,
+      "serverTotalMs": 72.6,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Marcus Vance:\n• Clopidogrel (Plavix) 75 mg oral tablet: Started 2026-10-09 post-PCI (dual antiplatelet therapy with aspirin). · Take 1 tablet (75 mg) by mouth daily (FHIR)\n• PCI with drug-eluting stent (DES) to proximal RCA: Drug-eluting stent placed to 85% proximal RCA lesion during cardiac catheterization. (FHIR)\n• Left heart catheterization with coronary angiography: 85% proximal RCA stenosis, treated with DES placement; 40% mid-LAD non-obstructive plaque; TIMI-3 flow restored. (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-med-3",
+          "label": "Med: Clopidogrel (Plavix) 75 mg or…"
+        },
+        {
+          "itemId": "fhir-doc-2",
+          "label": "Procedure: PCI with drug-eluting…"
+        },
+        {
+          "itemId": "fhir-doc-3",
+          "label": "Report: Left heart catheteriz…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 10.3,
+      "totalMs": 10.4,
+      "serverTtftMs": 0.3,
+      "serverTotalMs": 0.5,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 80.9,
+      "totalMs": 80.9,
+      "serverTtftMs": 72.8,
+      "serverTotalMs": 72.8,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N2",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-v1",
+      "ttftMs": 76.7,
+      "totalMs": 76.8,
+      "serverTtftMs": 69.4,
+      "serverTotalMs": 69.4,
+      "deltas": 1,
+      "text": "Matched 3 grounded chart records for your question on Arline Haley:\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)\n• Dental care (regime/therapy) (FHIR)",
+      "citations": [
+        {
+          "itemId": "fhir-doc-22",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-34",
+          "label": "Procedure: Dental care (regime/t…"
+        },
+        {
+          "itemId": "fhir-doc-44",
+          "label": "Procedure: Dental care (regime/t…"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 3,
+      "citationsTotal": 3,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "fhir",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.1,
+      "totalMs": 3.1,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "llm",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": true,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 69.9,
+      "totalMs": 70,
+      "serverTtftMs": 67.3,
+      "serverTotalMs": 67.3,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    },
+    {
+      "caseId": "N3",
+      "mode": "auto",
+      "run": 2,
+      "ok": true,
+      "route": "fhir-deterministic",
+      "providerKind": "local-grounded",
+      "fallbackUsed": false,
+      "model": "deterministic-fhir-ocr-snapshot-v1",
+      "ttftMs": 3.2,
+      "totalMs": 3.2,
+      "serverTtftMs": 0.1,
+      "serverTotalMs": 0.2,
+      "deltas": 1,
+      "text": "Pediatrics Instant Snapshot for Leo109 Park (7M, pediatric urgent/ED visit) — pulled across Epic, Oracle Health (Cerner), eClinicalWorks:\n• Vaccinations (State IIS / Epic Immunization Registry): DTaP 5/5 ✓, IPV 4/4 ✓, MMR 2/2 ✓, Varicella 2/2 ✓, Hep B 3/3 ✓, PCV13 4/4 ✓, Annual Influenza: Due.\n• Left Distal Radius / Forearm X-Ray (8 months ago, Oracle Health (Cerner)): Nondisplaced buckle (torus) fracture, healed on follow-up.\n• Chest X-Ray (2-view) (18 months ago, Epic): Mild peribronchial thickening, no focal consolidation or effusion.\n• Weight: 23.4 kg (51.6 lb, recorded 2026-12-05) — Weight-based dosing: Acetaminophen 350 mg (15 mg/kg) · Ibuprofen 234 mg (10 mg/kg).\n• Allergy Alert: Penicillin / Amoxicillin (Hives) — Documented hives to Penicillin / Amoxicillin — avoid beta-lactams.\n• Active Med: Albuterol HFA 90 mcg inhaler (2 puffs Q4–6H PRN wheezing) — source: eClinicalWorks.",
+      "citations": [
+        {
+          "itemId": "snap-peds-immunizations",
+          "label": "State IIS / Epic · Immunizations"
+        },
+        {
+          "itemId": "snap-peds-xray-radius",
+          "label": "Cerner · L Forearm X-Ray (8 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-xray-chest",
+          "label": "Epic · Chest X-Ray (18 mo ago)"
+        },
+        {
+          "itemId": "snap-peds-weight",
+          "label": "eCW · Weight 23.4 kg"
+        },
+        {
+          "itemId": "snap-peds-allergy",
+          "label": "eCW · Penicillin / Amoxicillin Allergy"
+        },
+        {
+          "itemId": "snap-peds-albuterol",
+          "label": "eCW · Albuterol HFA 90 mcg"
+        }
+      ],
+      "factHits": 0,
+      "factTotal": 1,
+      "accuracy": 0,
+      "citationsValid": 6,
+      "citationsTotal": 6,
+      "abstained": false,
+      "hallucinated": false
+    }
+  ]
+}

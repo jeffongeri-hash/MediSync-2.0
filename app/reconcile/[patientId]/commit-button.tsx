@@ -6,8 +6,18 @@ import { useFormStatus } from "react-dom";
 export function CommitButton() {
   const { pending } = useFormStatus();
   return (
-    <button className="button" type="submit" disabled={pending} aria-busy={pending}>
-      {pending ? "Committing…" : "Commit accepted lines"}
+    <button
+      className="au-btn"
+      data-variant="primary"
+      data-busy={pending ? "true" : undefined}
+      type="submit"
+      disabled={pending}
+      aria-busy={pending}
+    >
+      <span className="au-btn-mark" aria-hidden="true">
+        {pending ? <span className="au-spin" /> : null}
+      </span>
+      <span className="au-btn-label">{pending ? "Committing…" : "Commit accepted lines"}</span>
     </button>
   );
 }

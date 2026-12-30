@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Phase 6 gate: axe-core finds no serious or critical WCAG 2.1 A/AA issue on any page, and no page trips the CSP.
 // Every page is visited, including the views reached through a SMART launch (mock server, synthetic data).
 const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_SMART_PORT ?? 4010}`;
-const PATIENT = "Gonzalo160 Wilford267 Hermiston71";
+const PATIENT = "Gonzalo Hermiston";
 
 const cspErrors = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {

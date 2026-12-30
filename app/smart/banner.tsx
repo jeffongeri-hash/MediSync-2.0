@@ -2,6 +2,7 @@
 import { serverLabel } from "@/smart/config";
 import type { RoleName } from "@/security/roles";
 import type { SmartSession } from "@/smart/session";
+import { formatDisplayName } from "@/lib/display-name";
 
 const when = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
@@ -15,11 +16,11 @@ export function LaunchBanner({
   role?: RoleName;
 }) {
   return (
-    <aside className="launch-banner" aria-label="Launch context">
+    <aside className="au-banner" aria-label="Launch context">
       <dl>
         <dt>Launched from</dt>
         <dd>
-          {serverLabel(session.iss)} <span className="mono subtle">{session.iss}</span>
+          {serverLabel(session.iss)} <span className="au-code">{session.iss}</span>
         </dd>
         <dt>Launch</dt>
         <dd>
@@ -27,7 +28,7 @@ export function LaunchBanner({
           {session.authorizedAt ? when(session.authorizedAt) : "not completed"}
         </dd>
         <dt>User</dt>
-        <dd className="mono">
+        <dd className="au-code">
           {session.fhirUser ??
             `not verified (id_token: ${(session.fetchSummary as { idToken?: string } | null)?.idToken ?? "none"}), so read-only`}
         </dd>
@@ -39,9 +40,9 @@ export function LaunchBanner({
         ) : null}
         <dt>Patient</dt>
         <dd>
-          {name ?? "unknown"} <span className="mono subtle">Patient/{session.fhirPatientId}</span>
+          {name ? formatDisplayName(name) : "unknown"} <span className="au-code">Patient/{session.fhirPatientId}</span>
           {session.encounterId ? (
-            <span className="mono subtle"> · Encounter/{session.encounterId}</span>
+            <span className="au-code"> · Encounter/{session.encounterId}</span>
           ) : null}
         </dd>
       </dl>

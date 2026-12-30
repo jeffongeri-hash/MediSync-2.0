@@ -27,33 +27,26 @@ test("a dry-run transfer job runs over the API and its status can be read back",
   });
 });
 
-test("on /demo a provider dry-runs a transfer, approves it, and EHR B receives the record", async ({
+test("on /demo a provider runs the Epic to Cerner transfer and the identity gate blocks a mismatched fax page", async ({
   page,
 }) => {
   await page.goto("/demo");
-  const section = page.locator("#transfer");
-  await expect(section.getByRole("heading", { name: "Transfer between EHRs" })).toBeVisible();
-  await section.getByLabel("Patient").selectOption({ label: "Gonzalo160 Wilford267 Hermiston71" });
-  await section.getByRole("button", { name: "1. Run dry run" }).click();
-
-  await expect(section.getByRole("heading", { name: /^Dry run for Gonzalo160/ })).toBeVisible();
-  await expect(section.getByRole("columnheader", { name: "Completeness" })).toBeVisible();
-  await expect(section.getByRole("rowheader", { name: "Condition" })).toBeVisible();
-
-  // Sending needs the provider's confirmation that they read the report.
-  const send = section.getByRole("button", { name: "2. Approve and send" });
-  await section.getByLabel(/I read the fidelity report/).check();
-  await section.getByLabel("to").selectOption("ehrb");
-  await send.click();
-
-  const status = section.getByRole("status");
-  await expect(status).toContainText("Delivered to EHR B (mock).");
-  await expect(status).toContainText(/Patient\/rx-\d+/);
-  await expect(status).toContainText("matches the approved dry run");
+  const pipeline = page.getByTestId("transfer-pipeline");
   await expect(
-    section.getByRole("columnheader", { name: "Created in EHR B (mock)" }),
+    pipeline.getByRole("heading", { name: "Epic ↔ Oracle Health (Cerner) Record Transfer" }),
   ).toBeVisible();
-  await expect(send).toHaveCount(0);
+  await expect(pipeline.getByRole("tab", { name: "Epic → Cerner" })).toBeVisible();
+  await pipeline.getByTestId("run-transfer-btn").click();
+  await expect(pipeline.getByTestId("run-transfer-btn")).toContainText("Verified in Cerner", {
+    timeout: 15_000,
+  });
+  await expect(pipeline.getByTestId("transfer-result-chip")).toContainText("Verified in Cerner");
+
+  await pipeline.getByTestId("fax-sample-btn").click();
+  await expect(pipeline.getByText("5/6 pages verified · Page 4 blocked")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(pipeline.getByText(/Page 4 MRN 849298 \/ DOB mismatch quarantined/)).toBeVisible();
 });
 
 test("the send API refuses a second send of the same dry run and a real dry run's bad target", async ({

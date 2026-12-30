@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Synthea seed 3 patient with allergies and Medication references (source Patient.id c4a5ef89-...).
-const PATIENT = "Gonzalo160 Wilford267 Hermiston71";
+const PATIENT = "Gonzalo Hermiston";
 
 test("run a reconciliation, review the cited summary, accept a line and save an edited copy", async ({
   page,
@@ -32,17 +32,21 @@ test("run a reconciliation, review the cited summary, accept a line and save an 
   await allergies.locator("tbody tr").first().getByRole("link", { name: "Edit" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Edit: / })).toBeVisible();
   const editor = page.locator("textarea#edited");
+  await expect(page.locator(".au-editor")).toHaveAttribute("data-valid", "true");
   await editor.fill("{ not json");
+  await expect(page.locator(".au-editor")).toHaveAttribute("data-valid", "false");
   await page.getByRole("button", { name: "Save edited copy" }).click();
   await expect(page.locator(".notice")).toHaveText("The edited copy is not valid JSON.", {
     timeout: 20_000,
   });
 
   await page.goto(page.url().split("?")[0]!);
-  const draft = await page.locator("textarea#edited").inputValue();
+  await expect(page.locator(".au-editor")).toHaveAttribute("data-valid", "true");
+  const draft = await editor.inputValue();
   const resource = JSON.parse(draft);
   resource.note = [{ text: "Confirmed with patient" }];
-  await page.locator("textarea#edited").fill(JSON.stringify(resource));
+  await editor.fill(JSON.stringify(resource));
+  await expect(page.locator(".au-editor")).toHaveAttribute("data-valid", "true");
   await page.getByLabel("Note (optional)").fill("e2e edit");
   await page.getByRole("button", { name: "Save edited copy" }).click();
   await expect(page.getByRole("heading", { level: 1, name: PATIENT })).toBeVisible({

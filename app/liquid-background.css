@@ -1,0 +1,203 @@
+/* Liquid-chrome backdrop for the landing page. Scoped to .home-landing so other pages keep home.css. */
+
+.home-root.home-landing {
+  --lb-panel: #f5f7fa;
+  --lb-bar: #f8fafc;
+  --lb-veil: rgba(242, 246, 251, 0.94);
+  --lb-shadow: 0 2px 6px rgba(15, 23, 42, 0.05), 0 24px 64px -16px rgba(20, 40, 80, 0.22);
+  position: relative;
+  z-index: 0;
+  background: transparent;
+}
+
+:root[data-home-theme="dark"] .home-root.home-landing {
+  --lb-panel: #0b101b;
+  --lb-bar: #0f1625;
+  --lb-veil: rgba(11, 16, 27, 0.94);
+  --lb-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 28px 64px -16px rgba(0, 0, 0, 0.64);
+}
+
+body:has(.home-landing) .demo-banner {
+  position: relative;
+  z-index: 1;
+}
+
+.liquid-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: #c9d8ea;
+  background-image: url("/images/liquid-bg-light.webp");
+  background-size: cover;
+  background-position: center top;
+}
+
+:root[data-home-theme="dark"] .liquid-bg {
+  background-color: #142036;
+  background-image: url("/images/liquid-bg-dark.webp");
+}
+
+.liquid-bg-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 480ms ease;
+}
+
+.liquid-bg[data-state="live"] .liquid-bg-canvas,
+.liquid-bg[data-state="paused"] .liquid-bg-canvas {
+  opacity: 1;
+}
+
+.home-landing .home-topbar {
+  padding: 16px 32px 0;
+}
+
+.home-landing .home-topbar-inner {
+  max-width: 1168px;
+  padding: 8px 8px 8px 24px;
+  border-radius: 9999px;
+  background: var(--lb-bar);
+  box-shadow: var(--h-shadow-float);
+}
+
+.home-landing .home {
+  max-width: 1232px;
+}
+
+.home-landing .home-hero {
+  padding-top: 64px;
+}
+
+.home-landing .home-hero-copy {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 160px;
+}
+
+/* The live shader calms the surface behind the copy; the still poster needs a CSS veil. */
+.liquid-bg[data-state="poster"] ~ .home .home-hero-copy::before {
+  content: "";
+  position: absolute;
+  inset: -16px;
+  z-index: -1;
+  border-radius: 64px;
+  background: var(--lb-veil);
+  box-shadow: 0 0 64px 48px var(--lb-veil);
+  pointer-events: none;
+}
+
+.home-landing .home-hero-copy .home-cta-secondary {
+  color: var(--h-body);
+}
+
+.home-landing .home-hero-copy .home-cta-secondary:hover,
+.home-landing .home-hero-copy .home-cta-secondary:focus-visible {
+  color: var(--h-ink);
+}
+
+.home-landing .home-stage,
+.home-landing .home-closing-band {
+  box-shadow: var(--lb-shadow);
+}
+
+.home-landing .home-section,
+.home-landing .home-metrics-section {
+  margin-top: 64px;
+  padding: 48px;
+  border-radius: 24px;
+  background: var(--lb-panel);
+  box-shadow: var(--lb-shadow);
+}
+
+.home-landing .home-closing-section {
+  padding-top: 64px;
+}
+
+.home-landing .home-footer {
+  max-width: 1232px;
+  padding: 64px 32px 32px;
+}
+
+.home-landing .home-footer-inner {
+  padding: 32px 48px;
+  border-radius: 24px;
+  background: var(--lb-panel);
+  box-shadow: var(--lb-shadow);
+}
+
+@media (max-width: 960px) {
+  .home-landing .home-section,
+  .home-landing .home-metrics-section {
+    padding: 32px;
+  }
+
+  .home-landing .home-footer-inner {
+    padding: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .liquid-bg {
+    background-image: url("/images/liquid-bg-mobile-light.webp");
+  }
+
+  :root[data-home-theme="dark"] .liquid-bg {
+    background-image: url("/images/liquid-bg-mobile-dark.webp");
+  }
+
+  .home-landing .home-topbar {
+    padding: 8px 8px 0;
+  }
+
+  .home-landing .home-topbar-inner {
+    padding: 8px 8px 8px 16px;
+    gap: 8px;
+  }
+
+  .home-landing .home {
+    padding: 0 8px;
+  }
+
+  .home-landing .home-hero {
+    padding-top: 40px;
+  }
+
+  .home-landing .home-hero-copy {
+    margin: 0 8px 160px;
+  }
+
+  .liquid-bg[data-state="poster"] ~ .home .home-hero-copy::before {
+    inset: -8px;
+    box-shadow: 0 0 32px 24px var(--lb-veil);
+  }
+
+  .home-landing .home-section,
+  .home-landing .home-metrics-section {
+    margin: 64px -8px 0;
+    padding: 40px 16px;
+    border-radius: 0;
+  }
+
+  .home-landing .home-closing-section {
+    padding-top: 64px;
+  }
+
+  .home-landing .home-footer {
+    padding: 64px 0 0;
+  }
+
+  .home-landing .home-footer-inner {
+    padding: 32px 16px;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-bg-canvas {
+    display: none;
+  }
+}
